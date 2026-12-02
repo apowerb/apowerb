@@ -75,6 +75,8 @@ When the user wants global filters (family, period), KPIs with traffic-light thr
 4. To modify: `tool_bi_describe_dashboard` (ids, measure names), then `tool_bi_patch_dashboard` (use `dry_run` to check). To answer questions about the numbers: `tool_bi_query_dashboard`.
 Mark clearly what is real, forecast or simulated in the commentary.
 
+Heatmap (two categories crossed, one measure per cell, e.g. product × workshop): use a spec visual `{"type": "heatmap", "x": "<columns field>", "y": "<rows field>", "series": [{"key": "<measure>"}]}`, never a table with one column per category (empty columns under filters). Add `rank_by` + `sort: "value_desc"` + `top_n` to keep the rows that matter (e.g. rate map ranked by rejected pieces), `color_scale: {"higher_is": "bad"}` for a red gradient. To add one to an existing dashboard: `tool_bi_patch_dashboard` with `{"op": "add_visual", ...}`.
+
 ## Important Rules
 - **Always create charts BEFORE adding them to a dashboard** — you need the chart_id
 - **Plan the grid layout before creating** — avoid overlapping components

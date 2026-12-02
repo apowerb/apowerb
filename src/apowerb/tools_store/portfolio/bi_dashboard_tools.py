@@ -200,6 +200,30 @@ def _component_title(comp) -> str | None:
     return None
 
 
+def _heatmap_summary(res, *, detail: bool) -> dict[str, Any]:
+    """A heatmap is x × y cells: give its shape and its extreme cells, never
+    the first cells in grid order (they say nothing about the map)."""
+    axes = res.heatmap
+    cells = [r for r in res.rows or [] if r.get("value") is not None]
+    ranked = sorted(cells, key=lambda r: r["value"], reverse=True)
+    out: dict[str, Any] = {
+        "rows_y": len(axes.y_values),
+        "columns_x": len(axes.x_values),
+        "cells": len(cells),
+    }
+    if ranked:
+        top = ranked[0]
+        out["max_cell"] = {"y": top["y"], "x": top["x"], "value": top.get("label")}
+    if detail:
+        out["y_values"] = axes.y_values[:_CHART_ROWS]
+        out["x_values"] = axes.x_values[:_CHART_ROWS]
+        out["top_cells"] = [{"y": r["y"], "x": r["x"], "value": r.get("label")} for r in ranked[:10]]
+        out["bottom_cells"] = [{"y": r["y"], "x": r["x"], "value": r.get("label")} for r in ranked[-5:][::-1]]
+        if len(axes.y_values) > _CHART_ROWS or len(axes.x_values) > _CHART_ROWS:
+            out["truncated"] = True
+    return out
+
+
 def _summarize_components(dashboard, response, *, detail: bool) -> tuple[list[dict], dict[str, str]]:
     """Per-component values. ``detail`` adds sample rows (query) instead of counts only."""
     out: list[dict] = []
@@ -234,6 +258,8 @@ def _summarize_components(dashboard, response, *, detail: bool) -> tuple[list[di
                 entry["text"] = res.text
             else:
                 continue
+        elif res.type == "heatmap" and res.heatmap is not None:
+            entry.update(_heatmap_summary(res, detail=detail))
         elif res.rows is not None:
             entry["row_count"] = len(res.rows)
             limit = _TABLE_ROWS if res.type == "table" else _CHART_ROWS
@@ -518,6 +544,10 @@ def _describe_visual(comp) -> dict:
         entry["source"] = v.source
     if v.x:
         entry["x"] = v.x
+    if v.y:
+        entry["y"] = v.y
+    if v.rank_by:
+        entry["rank_by"] = v.rank_by
     if v.kpi:
         entry["measure"] = v.kpi.measure
     if v.series:
@@ -711,7 +741,20 @@ def tool_bi_create_dashboard(
         "position": {"row": 3, "col": 0, "width": 12, "height": 6}}]}
 
     Visual types: kpi, combo, bar, hbar, line, area, pie, diverging_bar,
-    waterfall, table, text, note. Grid: 12 columns, give explicit positions
+    waterfall, table, text, note, forecast, heatmap. A heatmap crosses two
+    fields, one measure per cell, colour on the cell background; only the
+    categories present after filtering are shown (never pivot one column per
+    category in a table for this):
+      {"type": "heatmap", "source": "prod", "x": "atelier", "y": "produit",
+       "series": [{"key": "taux_rebut"}], "rank_by": "pieces_rebutees",
+       "sort": "value_desc", "top_n": 25,
+       "color_scale": {"higher_is": "bad"}}
+    x = columns, y = rows; rows ranked and cut by rank_by (default: the cell
+    measure, computed per row, so ratios stay true ratios); color_scale
+    {scheme: sequential|diverging, higher_is: bad|good|neutral, min, max,
+    mid}; series[0].use_thresholds colours cells good/warn/bad instead.
+    A NULL measure leaves the cell empty: put a minimum volume in the
+    measure (CASE WHEN SUM(q) >= 100 THEN ... END). Grid: 12 columns, give explicit positions
     without overlap. Text templates accept {{measure|percent}} and
     {{filters.<id>}}, {{period.last}}. Field names: lowercase identifiers.
     Filter types: select, multi, date_range, relative_period (<n>d, <n>w,
@@ -981,6 +1024,10 @@ def tool_bi_patch_dashboard(dashboard_id: str, ops_json: str, dry_run: bool = Fa
       {"op": "upsert_filter", "filter": {...FilterSpec...}}   {"op": "remove_filter", "id": "..."}
       {"op": "set_title", "title": "...", "description": "..."}
     Example: [{"op": "update_visual", "component_id": "abc", "changes": {"title": "Ventes 2025"}}]
+    Heatmap (x × y, colour on the cell; see tool_bi_create_dashboard):
+      {"op": "add_visual", "visual": {"type": "heatmap", "source": "prod", "x": "atelier",
+       "y": "produit", "series": [{"key": "rebuts"}], "sort": "value_desc", "top_n": 25},
+       "position": {"row": 20, "col": 0, "width": 12, "height": 10}}
 
     Args:
         dashboard_id: Dashboard id (UUID) of one of the user's dashboards.

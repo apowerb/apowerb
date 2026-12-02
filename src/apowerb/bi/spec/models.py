@@ -405,6 +405,21 @@ class WaterfallStep(BaseModel):
     color: str | None = None
 
 
+class ColorScale(BaseModel):
+    """Continuous colour of a heatmap cell (later: calendar, bubbles, maps).
+
+    ``scheme``: ``sequential`` (light to intense) or ``diverging`` (two hues
+    around ``mid``). ``higher_is``: ``bad`` (warm, red), ``good`` (green) or
+    ``neutral`` (accent hue). ``min``/``max``: fixed domain; ``None`` = the
+    smallest / largest cell shown."""
+
+    scheme: Literal["sequential", "diverging"] = "sequential"
+    higher_is: Literal["bad", "good", "neutral"] = "neutral"
+    min: float | None = None
+    max: float | None = None
+    mid: float | None = None
+
+
 class ForecastVisualSpec(BaseModel):
     """Forecast widget bound to a dashboard source. The engine returns the
     filtered series; the widget computes the forecast like a forecast chart,
@@ -432,12 +447,13 @@ class VisualSpec(BaseModel):
 
     type: Literal[
         "kpi", "combo", "bar", "hbar", "line", "area", "pie",
-        "diverging_bar", "waterfall", "table", "text", "note", "forecast",
+        "diverging_bar", "waterfall", "table", "text", "note", "forecast", "heatmap",
     ]
     title: str | None = None
     subtitle: str | None = None
     source: Ident | None = None  # required except for note
-    x: Ident | None = None  # dimension for charts and table rows
+    x: Ident | None = None  # dimension for charts and table rows; heatmap: columns
+    y: Ident | None = None  # heatmap: rows
     series: list[SeriesSpec] = Field(default_factory=list)
     reference_lines: list[ReferenceLine] = Field(default_factory=list)
     sort: Literal["x_asc", "x_desc", "value_asc", "value_desc"] | None = None
@@ -452,6 +468,11 @@ class VisualSpec(BaseModel):
     ignore_filters: list[Ident] = Field(default_factory=list)
     highlight_filter: Ident | None = None  # table: highlight the row matching this filter
     forecast: ForecastVisualSpec | None = None  # forecast: series and widget options
+    # heatmap: rows ordered (``sort`` value_*) and cut (``top_n``) by this
+    # measure computed per row; None = the cell measure (series[0]) per row
+    rank_by: Ident | None = None
+    color_scale: ColorScale | None = None  # heatmap: gradient (default sequential, neutral)
+    show_values: bool | None = None  # heatmap: print the value in each cell (None = yes)
 
 
 # ---------------------------------------------------------------------------
@@ -492,6 +513,17 @@ class ComponentMeta(BaseModel):
     warnings: list[str] = Field(default_factory=list)  # e.g. forecast engine unavailable
 
 
+class HeatmapAxes(BaseModel):
+    """Heatmap layout: axis categories in display order (present ones only)
+    and the colour domain."""
+
+    x_values: list[Any] = Field(default_factory=list)
+    y_values: list[Any] = Field(default_factory=list)
+    min: float | None = None
+    max: float | None = None
+    mid: float | None = None
+
+
 class ComponentResult(BaseModel):
     """Computed payload of one visual.
 
@@ -499,7 +531,9 @@ class ComponentResult(BaseModel):
            "_color_<series key>": "good|warn|bad|#hex" (if coloured)}``;
            waterfall: ``{label, value, base, kind, color}``;
            table: one dict per row with columns, ``_status_<col>`` and
-           ``_highlight``; pie: ``{x, value}``.
+           ``_highlight``; pie: ``{x, value}``;
+           heatmap: one dict per non-empty cell ``{x, y, value, label,
+           "color": "good|warn|bad|#hex" (if coloured)}``, axes in ``heatmap``.
     value — kpi only. text — text (rendered) and note (markdown).
     reference_lines — resolved values.
     """
@@ -510,6 +544,7 @@ class ComponentResult(BaseModel):
     text: str | None = None
     badges: list[Provenance] | None = None
     reference_lines: list[dict[str, Any]] = Field(default_factory=list)
+    heatmap: HeatmapAxes | None = None
     meta: ComponentMeta = Field(default_factory=ComponentMeta)
     error: str | None = None
 
