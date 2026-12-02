@@ -314,3 +314,36 @@ class TestHeatmapAgentSummary:
 
         assert "heatmap" in t.tool_bi_create_dashboard.__doc__
         assert "heatmap" in t.tool_bi_patch_dashboard.__doc__
+
+
+class TestHeatmapNaturalOrder:
+    @staticmethod
+    def numbered() -> pd.DataFrame:
+        df = production()
+        names = {"W1": "Bay 1000", "W2": "Bay 200", "W3": "Bay 30", "W4": "Bay 1100"}
+        prods = {
+            "P1": "Part 10",
+            "P2": "Part 9",
+            "P3": "Part 100",
+            "P4": "Part 2",
+            "P5": "Part 1",
+            "P6": "Part 20",
+        }
+        return df.assign(
+            atelier=df["atelier"].map(names), produit=df["produit"].map(prods)
+        )
+
+    async def test_columns_in_natural_order(self):
+        comp = await compute(heatmap(), df=self.numbered())
+        assert comp.heatmap.x_values == ["Bay 30", "Bay 200", "Bay 1000", "Bay 1100"]
+
+    async def test_rows_by_label_in_natural_order(self):
+        comp = await compute(heatmap(sort="x_asc"), df=self.numbered())
+        assert comp.heatmap.y_values == [
+            "Part 1",
+            "Part 2",
+            "Part 9",
+            "Part 10",
+            "Part 20",
+            "Part 100",
+        ]

@@ -47,6 +47,23 @@ _RANK = {Provenance.REAL: 0, Provenance.SIMULATED: 1, Provenance.FORECAST: 2}
 # Most cells a heatmap returns; beyond it the last rows (in display order) are
 # dropped with a warning. A readable grid is far smaller (25 x 30 = 750).
 MAX_HEATMAP_CELLS = 5000
+
+
+_DIGITS = re.compile(r"(\d+)")
+
+
+def _natural_key(value: Any) -> tuple:
+    """Sort key putting "Bay 200" before "Bay 1000"; None last."""
+    if value is None:
+        return (2, ())
+    if isinstance(value, str):
+        return (1, tuple((0, int(t), "") if t.isdigit() else (1, 0, t.casefold()) for t in _DIGITS.split(value) if t))
+    return (0, value)
+
+
+def _by_label(frame: pd.DataFrame, col: str, ascending: bool = True) -> pd.DataFrame:
+    order = sorted(range(len(frame)), key=lambda i: _natural_key(frame[col].iloc[i]), reverse=not ascending)
+    return frame.iloc[order]
 _DEFAULT_WATERFALL_COLORS = {"start": "accent", "increase": "good", "decrease": "bad", "end": "accent"}
 # A measure that is exactly SUM(column): the aggregation filter may swap its function.
 _PLAIN_SUM_RE = re.compile(r'^\s*SUM\s*\(\s*(?:"((?:[^"]|"")+)"|([A-Za-z_][A-Za-z0-9_]*))\s*\)\s*$', re.IGNORECASE)
@@ -464,13 +481,13 @@ class VisualBuilder:
         )
         ranks = ranks[ranks["_y"].isin(set(cells["_y"]))]
         sort = v.sort or ("value_desc" if (v.rank_by or v.top_n) else "x_asc")
-        ranks = ranks.sort_values("_y", kind="stable")
+        ranks = _by_label(ranks, "_y")
         if v.top_n:
             ranks = ranks.sort_values("_r", ascending=False, na_position="last", kind="stable").head(v.top_n)
         if sort in ("value_asc", "value_desc"):
             ranks = ranks.sort_values("_r", ascending=sort == "value_asc", na_position="last", kind="stable")
         else:
-            ranks = ranks.sort_values("_y", ascending=sort == "x_asc", kind="stable")
+            ranks = _by_label(ranks, "_y", ascending=sort == "x_asc")
         y_order = list(ranks["_y"])
 
         per_row = cells.groupby("_y").size().to_dict()
@@ -489,7 +506,7 @@ class VisualBuilder:
             )
         rank_of = {y: i for i, y in enumerate(kept)}
         cells = cells[cells["_y"].isin(rank_of)]
-        x_order = sorted(set(cells["_x"]), key=lambda x: (x is None, x))
+        x_order = sorted(set(cells["_x"]), key=_natural_key)
         x_rank = {x: i for i, x in enumerate(x_order)}
         cells = cells.assign(_ry=cells["_y"].map(rank_of), _rx=cells["_x"].map(x_rank)).sort_values(["_ry", "_rx"])
 
