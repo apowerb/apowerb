@@ -48,3 +48,28 @@ def drop_gemini3_sampling_params(kwargs: Dict[str, Any]) -> Dict[str, Any]:
         for param in _GEMINI3_DROPPED_PARAMS:
             kwargs.pop(param, None)
     return kwargs
+
+
+# Gemini 3.x Flash-Lite saute souvent la reflexion sur une etape d'une boucle
+# d'outils et ecrit alors son raisonnement, en anglais, dans des parts de texte
+# ordinaires : l'utilisateur voit « Let's check... » entre deux appels d'outils,
+# parfois en tete de la reponse finale. Mesure en dev le 02/12/2026 : chaque
+# etape fautive avait 0 jeton de reflexion ; les signatures de pensee, elles,
+# faisaient bien l'aller-retour. Une consigne de forme ramene ces textes a zero.
+VISIBLE_TEXT_INSTRUCTION = """
+
+## Visible text (strict)
+Everything you write is shown to the user as it is, including any text written between two tool calls.
+- Write every word in the language of the user's messages (before the first message, the language of these instructions). Never switch language for notes or explanations.
+- Do not write your reasoning, plan or progress notes ("Let's check...", "Now I will...", "Wait..."): chain the tool calls with no text in between, then write the answer once, at the end.
+"""
+
+
+def needs_visible_text_guard(model: Any) -> bool:
+    """Vrai pour Gemini 3.x Flash-Lite appele en direct (prefixe ``gemini/`` ou
+    nom nu), alias compris : ``gemini-2.5-flash`` y est redirige."""
+    if not isinstance(model, str):
+        return False
+    effective = effective_gemini_model(model)
+    prefix, _, name = effective.rpartition("/")
+    return prefix in ("", "gemini") and "flash-lite" in name and is_gemini_3_or_newer(name)

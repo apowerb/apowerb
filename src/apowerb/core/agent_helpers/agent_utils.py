@@ -15,6 +15,10 @@ from apowerb.core.agent_helpers.default_llm import (
 )
 from apowerb.helpers.encryptor import decrypt_value_in_dict, dict_to_envvar
 from apowerb.helpers.model_names import default_api_base
+from apowerb.helpers.gemini_models import (
+    VISIBLE_TEXT_INSTRUCTION,
+    needs_visible_text_guard,
+)
 from apowerb.tools_store.tools_helpers import load_agent_tools_functions
 from apowerb.core.guardrails import (
     create_before_model_callback,
@@ -904,6 +908,14 @@ def to_agent(agent_name: str) -> LlmAgent:
         instruction = apply_output_schema(
             instruction, agent_details.get("output_schema"), agent_name
         )
+
+        # Gemini 3.x Flash-Lite writes its reasoning, in English, as plain
+        # text when it skips thinking on a tool step (cf helpers/gemini_models).
+        # Agents with a structured output write JSON, not text for the user.
+        if needs_visible_text_guard(getattr(model, "model", None)) and not agent_details.get(
+            "output_schema_name"
+        ):
+            instruction = (instruction or "") + VISIBLE_TEXT_INSTRUCTION
 
         instruction = _escape_template_vars(instruction)
         async def _on_tool_error(tool, args, tool_context, error):
