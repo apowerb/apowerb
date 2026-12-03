@@ -532,8 +532,23 @@ class VisualBuilder:
             min=scale.min if scale and scale.min is not None else (min(values) if values else None),
             max=scale.max if scale and scale.max is not None else (max(values) if values else None),
             mid=scale.mid if scale else None,
+            x_label=self._field_label(v.x),
+            y_label=self._field_label(v.y),
+            value_label=m.label if m else None,
         )
         return ComponentResult(type="heatmap", rows=rows, heatmap=axes)
+
+    def _field_label(self, col: str) -> str:
+        """Human title of a column: declared field label, else the label of a
+        dashboard filter on it, else the column name made readable."""
+        for f in self.src.fields if self.src else []:
+            if f.name == col and f.label:
+                return f.label
+        for flt in self.ctx.active.values():
+            if flt.spec.field == col and flt.spec.label:
+                return flt.spec.label
+        text = col.replace("_", " ").strip()
+        return text[:1].upper() + text[1:]
 
     def pie(self) -> ComponentResult:
         v = self.v

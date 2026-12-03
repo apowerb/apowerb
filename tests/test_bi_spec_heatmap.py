@@ -347,3 +347,50 @@ class TestHeatmapNaturalOrder:
             "Part 20",
             "Part 100",
         ]
+
+
+class TestHeatmapAxisTitles:
+    async def test_axis_titles_come_from_the_filter_labels(self):
+        comp = await compute(heatmap())
+        assert comp.heatmap.x_label == "Atelier"
+        assert comp.heatmap.y_label == "Produit"
+
+    async def test_value_label_is_the_cell_measure_label(self):
+        comp = await compute(heatmap("taux"))
+        assert comp.heatmap.value_label == "Taux de rebut"
+
+    async def test_a_declared_field_label_wins_over_the_filter_label(self):
+        from apowerb.bi.spec.models import FieldSpec
+
+        src = dataset_source("prod", measures=MEASURES).model_copy(
+            update={"fields": [FieldSpec(name="atelier", label="Workshop")]}
+        )
+        dash = build_dashboard({"h": heatmap()}, source=src, filters=FILTERS)
+        frame = production()
+
+        async def fake_load(dataset_id, owner, sheet=None):
+            return frame
+
+        with patch.object(sources, "load_dataset", fake_load):
+            res = await engine.compute_dashboard(
+                dash, DashboardDataRequest(filters={}), owner=OWNER
+            )
+        assert res.components["h"].heatmap.x_label == "Workshop"
+
+    async def test_without_any_label_the_field_name_is_humanised(self):
+        bare = [f for f in FILTERS if f.id == "periode"]
+        dash = build_dashboard(
+            {"h": heatmap()},
+            source=dataset_source("prod", measures=MEASURES),
+            filters=bare,
+        )
+        frame = production()
+
+        async def fake_load(dataset_id, owner, sheet=None):
+            return frame
+
+        with patch.object(sources, "load_dataset", fake_load):
+            res = await engine.compute_dashboard(
+                dash, DashboardDataRequest(filters={}), owner=OWNER
+            )
+        assert res.components["h"].heatmap.y_label == "Produit"

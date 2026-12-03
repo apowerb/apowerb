@@ -522,6 +522,9 @@ class HeatmapAxes(BaseModel):
     min: float | None = None
     max: float | None = None
     mid: float | None = None
+    x_label: str | None = None  # axis titles: field label, else filter label, else field name
+    y_label: str | None = None
+    value_label: str | None = None  # cell measure (colour bar title)
 
 
 class ComponentResult(BaseModel):
