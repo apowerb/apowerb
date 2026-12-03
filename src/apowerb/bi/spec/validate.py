@@ -375,6 +375,18 @@ def _validate_visual(
             add(f"{name} : au moins une série est requise.")
         for s in v.series:
             need_key(s.key, "série")
+    elif v.type == "heatmap":
+        for axis, col in (("x", v.x), ("y", v.y)):
+            if not col:
+                add(f"{name} : `{axis}` manquant (carte de chaleur : x = colonnes, y = lignes).")
+            elif source is not None and not field_ok(col):
+                add(f"{name} : champ {axis} inconnu « {col} » dans la source « {source.name} ».")
+        if not v.series:
+            add(f"{name} : une série est requise (la mesure des cases).")
+        for s in v.series[:1]:
+            need_key(s.key, "série")
+        if v.rank_by:
+            need_measure(v.rank_by, "rank_by")
     elif v.type == "waterfall":
         if not v.steps:
             add(f"{name} : au moins une étape est requise (`steps`).")

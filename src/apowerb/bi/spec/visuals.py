@@ -29,6 +29,7 @@ from apowerb.bi.spec.models import (
     ColumnSpec,
     ComponentMeta,
     ComponentResult,
+    HeatmapAxes,
     KpiValue,
     MeasureSpec,
     MeasureTrace,
@@ -43,6 +44,32 @@ from apowerb.bi.spec.validate import TEMPLATE_TOKEN_RE
 TOTAL_LABEL = "Toutes"
 TOTAL_LABEL_EN = "All"
 _RANK = {Provenance.REAL: 0, Provenance.SIMULATED: 1, Provenance.FORECAST: 2}
+# Most cells a heatmap returns; beyond it the last rows (in display order) are
+# dropped with a warning. A readable grid is far smaller (25 x 30 = 750).
+MAX_HEATMAP_CELLS = 5000
+
+
+_DIGITS = re.compile(r"(\d+)")
+
+
+def _natural_key(value: Any) -> tuple:
+    """Sort key putting "Bay 200" before "Bay 1000"; None last."""
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return (2, ())
+    if isinstance(value, str):
+        return (1, tuple((0, int(t), "") if t.isdigit() else (1, 0, t.casefold()) for t in _DIGITS.split(value) if t))
+    return (0, value)
+
+
+def _by_label(frame: pd.DataFrame, col: str, ascending: bool = True) -> pd.DataFrame:
+    """Rows in natural label order, ascending or descending; empty labels last either way."""
+    labels = list(frame[col])
+    missing = [i for i, v in enumerate(labels) if _natural_key(v)[0] == 2]
+    present = [i for i in range(len(labels)) if i not in set(missing)]
+    present.sort(key=lambda i: _natural_key(labels[i]), reverse=not ascending)
+    return frame.iloc[present + missing]
+
+
 _DEFAULT_WATERFALL_COLORS = {"start": "accent", "increase": "good", "decrease": "bad", "end": "accent"}
 # A measure that is exactly SUM(column): the aggregation filter may swap its function.
 _PLAIN_SUM_RE = re.compile(r'^\s*SUM\s*\(\s*(?:"((?:[^"]|"")+)"|([A-Za-z_][A-Za-z0-9_]*))\s*\)\s*$', re.IGNORECASE)
@@ -356,6 +383,7 @@ class VisualBuilder:
             "text": self.text,
             "note": self.note,
             "forecast": self.forecast,
+            "heatmap": self.heatmap,
         }.get(self.v.type, self.chart)
         result = builder()
         extra = self._reference_lines() if self.v.type in _CHART_TYPES else []
@@ -414,6 +442,119 @@ class VisualBuilder:
         if d.spec.use_thresholds and d.measure is not None:
             return status_of(value, d.measure.thresholds)
         return None
+
+    def heatmap(self) -> ComponentResult:
+        """x × y grid of one measure, computed per cell on the filtered frame.
+
+        Only present categories come out: a cell exists when the measure is
+        not NULL for that (x, y); a column exists when one of the kept rows
+        has a cell in it. Rows are ranked by ``rank_by`` (else the cell
+        measure) evaluated per row — a true ratio for rate measures — and cut
+        by ``top_n``."""
+        v = self.v
+        if not v.x or not v.y:
+            raise SpecError(
+                "`x` (colonnes) et `y` (lignes) sont requis pour une carte de chaleur.",
+                en="`x` (columns) and `y` (rows) are required for a heatmap.",
+            )
+        defs = self.series_defs()
+        if not defs:
+            raise SpecError("Une série est requise pour une carte de chaleur.", en="A series is required for a heatmap.")
+        d = defs[0]
+        frame = self.df
+        for col, what in ((v.x, "x"), (v.y, "y")):
+            if col not in frame.columns:
+                raise SpecError(
+                    f"Champ {what} inconnu « {col} » dans la source « {v.source} ».",
+                    en=f"Unknown {what} field “{col}” in source “{v.source}”.",
+                )
+            self.used_columns.add(col)
+        bx, by = self._x_expr(v.x, frame), self._x_expr(v.y, frame)
+        present = f"{quote_ident(v.x)} IS NOT NULL AND {quote_ident(v.y)} IS NOT NULL"
+        value_expr = sql_guard.check_expression(d.expr, "Expression")
+        cells = self.ctx.runner.run(
+            f"SELECT {bx} AS _x, {by} AS _y, ({value_expr}) AS _v FROM frame "
+            f"WHERE {present} GROUP BY {bx}, {by}",
+            {"frame": frame},
+        )
+        cells = cells[cells["_v"].notna()]
+
+        rank_expr = self.measure(v.rank_by).expr if v.rank_by else d.expr
+        ranks = self.ctx.runner.run(
+            f"SELECT {by} AS _y, ({sql_guard.check_expression(rank_expr, 'rank_by')}) AS _r FROM frame "
+            f"WHERE {present} GROUP BY {by}",
+            {"frame": frame},
+        )
+        ranks = ranks[ranks["_y"].isin(set(cells["_y"]))]
+        sort = v.sort or ("value_desc" if (v.rank_by or v.top_n) else "x_asc")
+        ranks = _by_label(ranks, "_y")
+        if v.top_n:
+            ranks = ranks.sort_values("_r", ascending=False, na_position="last", kind="stable").head(v.top_n)
+        if sort in ("value_asc", "value_desc"):
+            ranks = ranks.sort_values("_r", ascending=sort == "value_asc", na_position="last", kind="stable")
+        else:
+            ranks = _by_label(ranks, "_y", ascending=sort == "x_asc")
+        y_order = list(ranks["_y"])
+
+        per_row = cells.groupby("_y").size().to_dict()
+        kept: list[Any] = []
+        total = 0
+        for y in y_order:
+            n = int(per_row.get(y, 0))
+            if kept and total + n > MAX_HEATMAP_CELLS:
+                break
+            kept.append(y)
+            total += n
+        if len(kept) < len(y_order):
+            self._extra_warnings.append(
+                f"Heatmap cut to {len(kept)} rows ({MAX_HEATMAP_CELLS} cells at most)." if self.ctx.lang == "en"
+                else f"Carte de chaleur limitée à {len(kept)} lignes ({MAX_HEATMAP_CELLS} cases au plus)."
+            )
+        rank_of = {y: i for i, y in enumerate(kept)}
+        cells = cells[cells["_y"].isin(rank_of)]
+        x_order = sorted(set(cells["_x"]), key=_natural_key)
+        x_rank = {x: i for i, x in enumerate(x_order)}
+        cells = cells.assign(_ry=cells["_y"].map(rank_of), _rx=cells["_x"].map(x_rank)).sort_values(["_ry", "_rx"])
+
+        m = d.measure
+        rows: list[dict[str, Any]] = []
+        for _, r in cells.iterrows():
+            val = _num(r["_v"])
+            row: dict[str, Any] = {
+                "x": to_python(r["_x"]),
+                "y": to_python(r["_y"]),
+                "value": val,
+                "label": format_value(val, m.format if m else "number", m.unit if m else None, lang=self.ctx.lang),
+            }
+            color = self._color(val, d)
+            if color:
+                row["color"] = color
+            rows.append(row)
+        values = [r["value"] for r in rows if r["value"] is not None]
+        scale = v.color_scale
+        axes = HeatmapAxes(
+            x_values=[to_python(x) for x in x_order],
+            y_values=[to_python(y) for y in kept],
+            min=scale.min if scale and scale.min is not None else (min(values) if values else None),
+            max=scale.max if scale and scale.max is not None else (max(values) if values else None),
+            mid=scale.mid if scale else None,
+            x_label=self._field_label(v.x),
+            y_label=self._field_label(v.y),
+            value_label=m.label if m else None,
+        )
+        return ComponentResult(type="heatmap", rows=rows, heatmap=axes)
+
+    def _field_label(self, col: str) -> str:
+        """Human title of a column: declared field label, else the label of a
+        dashboard filter on it, else the column name made readable."""
+        for f in self.src.fields if self.src else []:
+            if f.name == col and f.label:
+                return f.label
+        for flt in self.ctx.active.values():
+            if flt.spec.field == col and flt.spec.label:
+                return flt.spec.label
+        text = col.replace("_", " ").strip()
+        return text[:1].upper() + text[1:]
 
     def pie(self) -> ComponentResult:
         v = self.v
