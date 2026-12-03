@@ -394,3 +394,17 @@ class TestHeatmapAxisTitles:
                 dash, DashboardDataRequest(filters={}), owner=OWNER
             )
         assert res.components["h"].heatmap.y_label == "Produit"
+
+
+class TestNaturalOrderHelpers:
+    def test_by_label_keeps_empty_labels_last_in_both_directions(self):
+        from apowerb.bi.spec.visuals import _by_label
+
+        df = pd.DataFrame({"y": ["Bay 2", None, "Bay 10", "Bay 1"]})
+        assert list(_by_label(df, "y")["y"]) == ["Bay 1", "Bay 2", "Bay 10", None]
+        assert list(_by_label(df, "y", ascending=False)["y"]) == [
+            "Bay 10",
+            "Bay 2",
+            "Bay 1",
+            None,
+        ]

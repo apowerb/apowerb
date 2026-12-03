@@ -62,8 +62,13 @@ def _natural_key(value: Any) -> tuple:
 
 
 def _by_label(frame: pd.DataFrame, col: str, ascending: bool = True) -> pd.DataFrame:
-    order = sorted(range(len(frame)), key=lambda i: _natural_key(frame[col].iloc[i]), reverse=not ascending)
-    return frame.iloc[order]
+    """Rows in natural label order, ascending or descending; empty labels last either way."""
+    labels = list(frame[col])
+    present = [i for i, v in enumerate(labels) if v is not None]
+    present.sort(key=lambda i: _natural_key(labels[i]), reverse=not ascending)
+    return frame.iloc[present + [i for i, v in enumerate(labels) if v is None]]
+
+
 _DEFAULT_WATERFALL_COLORS = {"start": "accent", "increase": "good", "decrease": "bad", "end": "accent"}
 # A measure that is exactly SUM(column): the aggregation filter may swap its function.
 _PLAIN_SUM_RE = re.compile(r'^\s*SUM\s*\(\s*(?:"((?:[^"]|"")+)"|([A-Za-z_][A-Za-z0-9_]*))\s*\)\s*$', re.IGNORECASE)
