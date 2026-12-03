@@ -54,7 +54,7 @@ _DIGITS = re.compile(r"(\d+)")
 
 def _natural_key(value: Any) -> tuple:
     """Sort key putting "Bay 200" before "Bay 1000"; None last."""
-    if value is None:
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
         return (2, ())
     if isinstance(value, str):
         return (1, tuple((0, int(t), "") if t.isdigit() else (1, 0, t.casefold()) for t in _DIGITS.split(value) if t))
@@ -64,9 +64,10 @@ def _natural_key(value: Any) -> tuple:
 def _by_label(frame: pd.DataFrame, col: str, ascending: bool = True) -> pd.DataFrame:
     """Rows in natural label order, ascending or descending; empty labels last either way."""
     labels = list(frame[col])
-    present = [i for i, v in enumerate(labels) if v is not None]
+    missing = [i for i, v in enumerate(labels) if _natural_key(v)[0] == 2]
+    present = [i for i in range(len(labels)) if i not in set(missing)]
     present.sort(key=lambda i: _natural_key(labels[i]), reverse=not ascending)
-    return frame.iloc[present + [i for i, v in enumerate(labels) if v is None]]
+    return frame.iloc[present + missing]
 
 
 _DEFAULT_WATERFALL_COLORS = {"start": "accent", "increase": "good", "decrease": "bad", "end": "accent"}

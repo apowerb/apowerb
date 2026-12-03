@@ -401,10 +401,7 @@ class TestNaturalOrderHelpers:
         from apowerb.bi.spec.visuals import _by_label
 
         df = pd.DataFrame({"y": ["Bay 2", None, "Bay 10", "Bay 1"]})
-        assert list(_by_label(df, "y")["y"]) == ["Bay 1", "Bay 2", "Bay 10", None]
-        assert list(_by_label(df, "y", ascending=False)["y"]) == [
-            "Bay 10",
-            "Bay 2",
-            "Bay 1",
-            None,
-        ]
+        asc = list(_by_label(df, "y")["y"])
+        desc = list(_by_label(df, "y", ascending=False)["y"])
+        assert asc[:3] == ["Bay 1", "Bay 2", "Bay 10"] and pd.isna(asc[3])
+        assert desc[:3] == ["Bay 10", "Bay 2", "Bay 1"] and pd.isna(desc[3])
