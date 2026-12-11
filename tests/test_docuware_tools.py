@@ -360,3 +360,31 @@ def test_settings_declared_not_read_from_worker_env(monkeypatch):
             assert docuware.config_env(keys[0]) == "from-config"
     finally:
         _config_keys.reset(token)
+
+
+class TestCacheKey:
+    CFG = {
+        "url": PLATFORM,
+        "username": "robot",
+        "password": "pw-one",
+        "login": "",
+        "organization": "",
+    }
+
+    def test_distinct_passwords_get_distinct_entries(self, monkeypatch):
+        monkeypatch.setattr(docuware, "_owner", lambda: "owner@example.com")
+        first = docuware._cache_key(self.CFG)
+        second = docuware._cache_key({**self.CFG, "password": "pw-two"})
+        assert first != second
+        assert first == docuware._cache_key(dict(self.CFG))
+
+    def test_distinct_owners_get_distinct_entries(self, monkeypatch):
+        monkeypatch.setattr(docuware, "_owner", lambda: "a@example.com")
+        first = docuware._cache_key(self.CFG)
+        monkeypatch.setattr(docuware, "_owner", lambda: "b@example.com")
+        assert docuware._cache_key(self.CFG) != first
+
+    def test_key_does_not_hash_secrets(self):
+        import inspect
+
+        assert "hashlib" not in inspect.getsource(docuware._cache_key)

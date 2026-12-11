@@ -89,9 +89,10 @@ _MAGIC = (
     (b"\xff\xd8\xff", "image/jpeg", ".jpg"),
 )
 
-# (owner, url, username, secrets digest) -> {"login", "login_expires",
+# (owner, url, username, password, login token, organization) -> {"login", "login_expires",
 # "access", "access_expires"}. Per process; never shared across owners.
-_TOKENS: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+_CacheKey = tuple[str, str, str, str, str, str]
+_TOKENS: dict[_CacheKey, dict[str, Any]] = {}
 _TOKENS_LOCK = threading.Lock()
 
 
@@ -240,11 +241,16 @@ def _new_login_token(cfg: dict[str, str], entry: dict[str, Any]) -> str:
     return login
 
 
-def _cache_key(cfg: dict[str, str]) -> tuple[str, str, str, str]:
-    digest = hashlib.sha256(
-        f"{cfg['password']}\0{cfg['login']}\0{cfg['organization']}".encode()
-    ).hexdigest()
-    return (_owner(), cfg["url"], cfg["username"], digest)
+def _cache_key(cfg: dict[str, str]) -> _CacheKey:
+    # In-process key only: never logged, persisted or sent anywhere.
+    return (
+        _owner(),
+        cfg["url"],
+        cfg["username"],
+        cfg["password"],
+        cfg["login"],
+        cfg["organization"],
+    )
 
 
 def _access_token(cfg: dict[str, str], *, refresh: bool = False) -> str:
