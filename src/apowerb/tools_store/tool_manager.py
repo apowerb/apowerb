@@ -1,3 +1,4 @@
+import ast
 import pkgutil
 import importlib
 import inspect
@@ -19,6 +20,44 @@ _GETENV_PATTERN = re.compile(
     r"""\s*\)""",
     re.DOTALL,
 )
+
+
+def _declared_settings(source: str) -> list[dict]:
+    """Settings a module declares in a top-level ``TOOL_SETTINGS`` literal.
+
+    ``TOOL_SETTINGS = {"KEY": None, "OTHER": "default"}``: a dict of string
+    keys to a string default or None. Read with ``ast``, never by importing
+    the module; anything else (absent, nested, computed) declares nothing.
+    New tools use it with ``tool_env.config_env`` rather than module-level
+    ``os.getenv`` calls, which the harness ratchet refuses in new files.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        if not any(
+            isinstance(t, ast.Name) and t.id == "TOOL_SETTINGS" for t in targets
+        ):
+            continue
+        try:
+            literal = ast.literal_eval(value)
+        except ValueError:
+            return []
+        if not isinstance(literal, dict) or not all(
+            isinstance(k, str) and (v is None or isinstance(v, str))
+            for k, v in literal.items()
+        ):
+            return []
+        return [{"key": k, "default": v} for k, v in literal.items()]
+    return []
+
 
 # Matches same-package helper imports, e.g.
 # "from apowerb.tools_store.portfolio.google_auth import google_auth_headers".
@@ -248,8 +287,8 @@ class ToolsStore(BaseModel):
     def get_tool_expected_params(self, tool_name: str) -> list[dict]:
         """Extract expected configuration parameters (env vars) from a tool module.
 
-        Parses the module source code for os.getenv() calls and returns a
-        deduplicated list of parameter descriptors, filtering out system-level
+        Parses the module source code for os.getenv() calls and a top-level
+        ``TOOL_SETTINGS`` declaration, and returns a deduplicated list of parameter descriptors, filtering out system-level
         env vars that are injected by the runtime.
 
         Args:
@@ -279,6 +318,12 @@ class ToolsStore(BaseModel):
 
             seen.add(key)
             params.append({"key": key, "default": default_value})
+
+        for declared in _declared_settings(source):
+            if declared["key"] in _SYSTEM_ENV_VARS or declared["key"] in seen:
+                continue
+            seen.add(declared["key"])
+            params.append(declared)
 
         return params
 
@@ -315,7 +360,7 @@ class ToolsStore(BaseModel):
                         ann = param.annotation
                         # Classes expose __name__; generics/strings/Unions don't.
                         type_str = getattr(ann, "__name__", None) or str(ann)
-                    p = {
+                    p: dict[str, str | None] = {
                         "name": param_name,
                         "type": type_str,
                     }
