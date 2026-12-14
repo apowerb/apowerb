@@ -124,3 +124,17 @@ def test_guard_is_silent_when_langfuse_is_off(monkeypatch, warnings):
     lt._check_run_was_traced()
 
     assert warnings == []
+
+
+async def test_guard_warns_when_a_real_run_has_a_renamed_scope(monkeypatch, warnings):
+    monkeypatch.setattr(lt, "_client", object())
+    monkeypatch.setattr(lt, "_ADK_SCOPE", "renamed")
+    monkeypatch.setattr(
+        InMemoryRunner, "run_async", lt._wrap_run_async(InMemoryRunner.run_async)
+    )
+    monkeypatch.setattr(lt, "_enter_run_identity", lambda *args: None)
+    _global_provider().add_span_processor(_Collector())
+
+    await _run_agent()
+
+    assert len([m for m in warnings if "renamed it" in m]) == 1, warnings
