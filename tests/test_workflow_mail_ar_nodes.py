@@ -225,6 +225,7 @@ def test_jev_trace_tells_a_decided_autre_from_an_uncertain_run():
         "label": "autre",
         "confidence": 0.91,
         "uncertain": False,
+        "min_confidence": 0.7,
     }
     assert hesitant["classification"] == {
         "route": "uncertain",
@@ -232,6 +233,7 @@ def test_jev_trace_tells_a_decided_autre_from_an_uncertain_run():
         "confidence": 0.62,
         "uncertain": True,
         "best_guess": "autre",
+        "min_confidence": 0.7,
     }
     # Les nœuds suivants reçoivent toujours l'entrée du classifieur, inchangée.
     assert decided["output"] == hesitant["output"]
@@ -252,6 +254,7 @@ def test_jev_uncertain_failure_keeps_the_classification_in_the_trace():
         "confidence": 0.5,
         "uncertain": True,
         "best_guess": "ar",
+        "min_confidence": 0.7,
         "usage": USAGE,
     }
 
@@ -276,6 +279,88 @@ def test_jev_classifier_needs_no_agent_but_descriptions():
 def test_jev_classifier_min_confidence_bounds(value):
     with pytest.raises(wg.GraphError, match="min_confidence"):
         wg.validate_graph(_graph([T, DOC, _clf(min_confidence=value), AR_OUT, OTHER_OUT], CLF_EDGES))
+
+
+# --- min_confidence par route (#546) ------------------------------------------
+
+
+def _clf_routes(ar=None, autre=None, **extra):
+    """Le classifieur, avec un ``min_confidence`` propre à chaque route donnée."""
+    routes = [dict(r) for r in ROUTES]
+    for r, mc in zip(routes, (ar, autre)):
+        if mc is not None:
+            r["min_confidence"] = mc
+    clf = _clf(**extra)
+    clf["config"]["routes"] = routes
+    return clf
+
+
+def _run_routes(clf, answer):
+    svc = FakeServices(docs={"att_a": "doc"}, jev={"doc": answer})
+    events = _run([T, DOC, clf, AR_OUT, OTHER_OUT, UNC_OUT], UNC_EDGES, ONE, svc)
+    return events, svc
+
+
+def test_a_stricter_route_sends_a_confident_answer_to_review():
+    # Jev is sure enough for the node (0.8 >= 0.7), not for the "ar" route.
+    events, _ = _run_routes(_clf_routes(ar=0.9), _jev("ar", 0.8))
+    assert {"event": "route", "node_id": "clf", "route": "uncertain"} in events
+    assert _complete(events, "clf")["classification"] == {
+        "route": "uncertain",
+        "label": None,
+        "confidence": 0.8,
+        "uncertain": True,
+        "best_guess": "ar",
+        "min_confidence": 0.9,
+    }
+
+
+def test_a_stricter_route_does_not_touch_the_other_routes():
+    events, _ = _run_routes(_clf_routes(ar=0.9), _jev("autre", 0.8))
+    assert events[-1] == {"event": "done", "output": "autre"}
+    assert _complete(events, "clf")["classification"]["min_confidence"] == 0.7
+
+
+def test_a_looser_route_is_decided_below_the_node_threshold():
+    # Jev must be asked with the loosest threshold, or it would flag 0.6 itself.
+    events, svc = _run_routes(_clf_routes(autre=0.5), _jev("autre", 0.6))
+    assert svc.jev_calls[0]["min"] == 0.5
+    assert events[-1] == {"event": "done", "output": "autre"}
+    assert _complete(events, "clf")["classification"]["min_confidence"] == 0.5
+
+
+def test_a_route_without_its_own_threshold_falls_back_to_the_node():
+    # Same 0.6 answer, but for "ar", which has no threshold: the node's 0.8 holds.
+    clf = _clf_routes(autre=0.5, min_confidence=0.8)
+    events, svc = _run_routes(clf, _jev("ar", 0.6))
+    assert svc.jev_calls[0]["min"] == 0.5
+    detail = _complete(events, "clf")["classification"]
+    assert (detail["route"], detail["best_guess"], detail["min_confidence"]) == (
+        "uncertain",
+        "ar",
+        0.8,
+    )
+
+
+def test_a_stricter_route_without_uncertain_edge_fails_loudly():
+    svc = FakeServices(docs={"att_a": "doc"}, jev={"doc": _jev("ar", 0.8)})
+    events = _run([T, DOC, _clf_routes(ar=0.9), AR_OUT, OTHER_OUT], CLF_EDGES, ONE, svc)
+    err = _error(events, "clf")
+    assert err["code"] == "classifier_uncertain"
+    assert err["params"]["best_guess"] == "ar"
+
+
+def test_route_thresholds_are_optional_and_validated_like_the_node():
+    clf = _clf_routes(ar=1, autre=0.55)
+    wg.validate_graph(_graph([T, DOC, clf, AR_OUT, OTHER_OUT], CLF_EDGES))
+
+
+@pytest.mark.parametrize("value", [0, -0.1, 1.5, "0.7", True, None])
+def test_route_min_confidence_bounds(value):
+    clf = _clf()
+    clf["config"]["routes"] = [{**ROUTES[0], "min_confidence": value}, ROUTES[1]]
+    with pytest.raises(wg.GraphError, match="route 'ar' : min_confidence"):
+        wg.validate_graph(_graph([T, DOC, clf, AR_OUT, OTHER_OUT], CLF_EDGES))
 
 
 def test_unknown_engine_is_refused():

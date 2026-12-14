@@ -2197,9 +2197,25 @@ def _validate_classifier(n: Node) -> None:
                 f"{n.id} : route {r.get('route')!r} sans description "
                 "(Jev classe d'après les descriptions)"
             )
-    mc = cfg.get("min_confidence", _DEFAULT_MIN_CONFIDENCE)
+        if "min_confidence" in r:
+            _check_min_confidence(
+                f"{n.id} : route {r.get('route')!r}", r["min_confidence"]
+            )
+    _check_min_confidence(n.id, cfg.get("min_confidence", _DEFAULT_MIN_CONFIDENCE))
+
+
+def _check_min_confidence(where: str, mc: Any) -> None:
     if isinstance(mc, bool) or not isinstance(mc, (int, float)) or not 0 < mc <= 1:
-        raise GraphError(f"{n.id} : min_confidence doit être un nombre dans ]0, 1]")
+        raise GraphError(f"{where} : min_confidence doit être un nombre dans ]0, 1]")
+
+
+def _route_thresholds(cfg: dict) -> tuple[dict[str, float], float]:
+    """Le seuil de chaque route d'un classifieur Jev (le sien, sinon celui du
+    nœud), et celui du nœud, pour une réponse hors routes."""
+    node_min = float(cfg.get("min_confidence", _DEFAULT_MIN_CONFIDENCE))
+    return {
+        r["route"]: float(r.get("min_confidence", node_min)) for r in cfg["routes"]
+    }, node_min
 
 
 def _validate_db_write(n: Node) -> None:
@@ -2716,12 +2732,20 @@ class _Compiler:
                 params={"node": node.id},
             )
         routes = cfg["routes"]
+        thresholds, node_min = _route_thresholds(cfg)
+        # Jev tranche avec le seuil le plus bas ; une décision n'a qu'une route
+        # prédite, comparée ensuite à SON seuil (#546).
         result = await classify(
             {r["route"]: r["description"] for r in routes},
             text,
             cfg.get("instructions") or "",
-            float(cfg.get("min_confidence", _DEFAULT_MIN_CONFIDENCE)),
+            min([node_min, *thresholds.values()]),
         )
+        best = result.get("best_guess") or result.get("label")
+        threshold = thresholds.get(best, node_min)
+        confidence = float(result.get("confidence") or 0)
+        if not result.get("uncertain") and confidence < threshold:
+            result = {**result, "label": None, "uncertain": True, "best_guess": best}
         # La décision va dans la trace (node_complete, ou node_error si elle
         # échoue) ; la sortie reste l'entrée, que les nœuds suivants lisent.
         detail = {
@@ -2731,6 +2755,7 @@ class _Compiler:
         }
         if detail["uncertain"]:
             detail["best_guess"] = result.get("best_guess")
+        detail["min_confidence"] = threshold
         if result.get("usage") is not None:
             detail["usage"] = result["usage"]
         self._trace.setdefault(node.id, {})["classification"] = detail
