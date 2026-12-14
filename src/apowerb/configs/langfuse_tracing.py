@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import functools
 import os
+from contextvars import ContextVar
 from collections.abc import AsyncGenerator, Callable
 from contextlib import ExitStack, aclosing
 from typing import Any
@@ -71,8 +72,26 @@ _run_async_wrapped = False
 # Runtime guard: ADK renaming a span raises nothing, so watch what is exported.
 _USAGE_ATTRIBUTE = "gen_ai.usage.input_tokens"
 _parents_of_billed_spans: set[int] = set()
-_adk_span_seen = False
 _warned: set[str] = set()
+
+
+class _Run:
+    """What the guard knows about the ``Runner.run_async`` call in progress."""
+
+    def __init__(self, outer_span_id: int | None) -> None:
+        # The span already open when the run started: the parent of its root.
+        self.outer_span_id = outer_span_id
+        self.root_exported = False
+
+
+_current_run: ContextVar[_Run | None] = ContextVar("langfuse_run", default=None)
+
+
+def _new_run() -> _Run:
+    from opentelemetry import trace
+
+    context = trace.get_current_span().get_span_context()
+    return _Run(context.span_id if context.is_valid else None)
 
 
 def _warn_once(key: str, message: str) -> None:
@@ -83,10 +102,12 @@ def _warn_once(key: str, message: str) -> None:
 
 def _watch_export(span: Any, exported: bool) -> None:
     """Warn when a span and its child both carry token usage. Never raises."""
-    global _adk_span_seen
-
     try:
-        _adk_span_seen = True
+        run = _current_run.get()
+        if run is not None and exported:
+            parent_id = span.parent.span_id if span.parent else None
+            if parent_id == run.outer_span_id:
+                run.root_exported = True
         span_id = span.context.span_id
         child_was_billed = span_id in _parents_of_billed_spans
         _parents_of_billed_spans.discard(span_id)
@@ -104,11 +125,11 @@ def _watch_export(span: Any, exported: bool) -> None:
         _logger.debug("langfuse: export guard failed", exc_info=True)
 
 
-def _check_run_was_traced() -> None:
-    if _client is not None and not _adk_span_seen:
+def _check_run_was_traced(run: _Run) -> None:
+    if _client is not None and not run.root_exported:
         _warn_once(
             "scope",
-            f"langfuse: a run ended with no span from scope {_ADK_SCOPE!r}; "
+            f"langfuse: a run ended with no root span from scope {_ADK_SCOPE!r}; "
             "ADK may have renamed it, leaving traces orphaned",
         )
 
@@ -190,12 +211,20 @@ def _wrap_run_async(
 
     @functools.wraps(run_async)
     async def labelled_run_async(self: Any, *args: Any, **kwargs: Any):
-        with ExitStack() as stack:
-            _enter_run_identity(stack, kwargs.get("user_id"), kwargs.get("session_id"))
-            async with aclosing(run_async(self, *args, **kwargs)) as events:
-                async for event in events:
-                    yield event
-            _check_run_was_traced()
+        previous = _current_run.get()
+        run = _new_run()
+        _current_run.set(run)
+        try:
+            with ExitStack() as stack:
+                _enter_run_identity(
+                    stack, kwargs.get("user_id"), kwargs.get("session_id")
+                )
+                async with aclosing(run_async(self, *args, **kwargs)) as events:
+                    async for event in events:
+                        yield event
+                _check_run_was_traced(run)
+        finally:
+            _current_run.set(previous)
 
     return labelled_run_async
 

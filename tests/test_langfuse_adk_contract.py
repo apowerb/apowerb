@@ -39,7 +39,6 @@ class _Collector(SpanProcessor):
 
 @pytest.fixture(autouse=True)
 def _reset_guard(monkeypatch):
-    monkeypatch.setattr(lt, "_adk_span_seen", False)
     monkeypatch.setattr(lt, "_warned", set())
     monkeypatch.setattr(lt, "_parents_of_billed_spans", set())
 
@@ -109,32 +108,62 @@ async def test_guard_warns_once_when_a_call_is_exported_twice(monkeypatch, warni
     assert len([m for m in warnings if "two generations" in m]) == 1, warnings
 
 
-def test_guard_warns_once_when_no_adk_span_was_seen(monkeypatch, warnings):
+def _wrap_runner(monkeypatch):
     monkeypatch.setattr(lt, "_client", object())
+    monkeypatch.setattr(lt, "_enter_run_identity", lambda *args: None)
+    monkeypatch.setattr(
+        InMemoryRunner, "run_async", lt._wrap_run_async(InMemoryRunner.run_async)
+    )
+    _global_provider().add_span_processor(_Collector())
 
-    lt._check_run_was_traced()
-    lt._check_run_was_traced()
 
-    assert len(warnings) == 1
+@pytest.mark.parametrize("schema", ["1", "2"], ids=["legacy", "default"])
+@pytest.mark.parametrize("nested", [False, True], ids=["top", "under-a-span"])
+async def test_guard_is_silent_when_the_root_span_is_exported(
+    monkeypatch, warnings, schema, nested
+):
+    monkeypatch.setenv("ADK_TELEMETRY_SCHEMA_VERSION_OPT_IN", schema)
+    _wrap_runner(monkeypatch)
 
-
-def test_guard_is_silent_when_langfuse_is_off(monkeypatch, warnings):
-    monkeypatch.setattr(lt, "_client", None)
-
-    lt._check_run_was_traced()
+    if nested:
+        with _global_provider().get_tracer("http").start_as_current_span("request"):
+            await _run_agent()
+    else:
+        await _run_agent()
 
     assert warnings == []
 
 
-async def test_guard_warns_when_a_real_run_has_a_renamed_scope(monkeypatch, warnings):
-    monkeypatch.setattr(lt, "_client", object())
+async def test_guard_warns_once_when_runs_export_no_root_span(monkeypatch, warnings):
     monkeypatch.setattr(lt, "_ADK_SCOPE", "renamed")
+    _wrap_runner(monkeypatch)
+
+    await _run_agent()
+    await _run_agent()
+
+    assert len([m for m in warnings if "no root span" in m]) == 1, warnings
+
+
+async def test_guard_warns_when_only_the_root_span_is_dropped(monkeypatch, warnings):
+    # Children are still seen and judged, but the root never counts as exported.
+    watch = lt._watch_export
     monkeypatch.setattr(
-        InMemoryRunner, "run_async", lt._wrap_run_async(InMemoryRunner.run_async)
+        lt,
+        "_watch_export",
+        lambda span, exported: watch(span, exported and span.parent is not None),
     )
-    monkeypatch.setattr(lt, "_enter_run_identity", lambda *args: None)
-    _global_provider().add_span_processor(_Collector())
+    _wrap_runner(monkeypatch)
 
     await _run_agent()
 
-    assert len([m for m in warnings if "renamed it" in m]) == 1, warnings
+    assert len([m for m in warnings if "no root span" in m]) == 1, warnings
+
+
+async def test_guard_is_silent_when_langfuse_is_off(monkeypatch, warnings):
+    _wrap_runner(monkeypatch)
+    monkeypatch.setattr(lt, "_client", None)
+    monkeypatch.setattr(lt, "_ADK_SCOPE", "renamed")
+
+    await _run_agent()
+
+    assert warnings == []
