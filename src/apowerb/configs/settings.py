@@ -602,10 +602,18 @@ class Settings(BaseSettings):
     # Key for the Jev decision tools (tool_jev_classify / decide / score).
     # Empty means "not configured": the tools answer with an explicit error
     # instead of calling out. Server-side only, never an LLM tool argument.
+    # Optional for the "custom" transport: self-hosted servers may run without
+    # auth, in which case no Authorization header is sent.
     jev_api_key: str | None = None
-    # "openrouter" (POST /api/alpha/decisions) or "typesafe" (/v1/systemone):
-    # same body, the key must belong to the chosen provider.
+    # "openrouter" (POST /api/alpha/decisions), "typesafe" (/v1/systemone), or
+    # "custom" (a self-hosted /v1/systemone server at jev_base_url). Same body
+    # for all three; for the cloud transports the key must belong to the
+    # chosen provider.
     jev_transport: str = "openrouter"
+    # Base URL of a self-hosted Jev server (JEV_TRANSPORT=custom), e.g.
+    # http://localhost:8080. /v1/systemone is appended when missing. Empty
+    # means no custom endpoint is configured.
+    jev_base_url: str = ""
     # Empty: the transport's pinned default (typesafe/jev-1.13, jev-1.13.0).
     jev_model: str = ""
     # Per-decision HTTP timeout, in seconds.
