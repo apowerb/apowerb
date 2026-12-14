@@ -55,7 +55,8 @@ def _items_from(
     """Return ``([(text, row_or_None)], skipped_empty, error)``.
 
     Empty or NULL texts are skipped and counted rather than sent to Jev as
-    the string "None", which it would judge like real content.
+    the string "None", which it would judge like real content. Texts come
+    back whole: ``_sent`` cuts them for Jev and ``_clipped`` reports the cut.
     """
     if bool(items) == bool(sql):
         if items == [] and not sql:
@@ -95,7 +96,9 @@ def _items_from(
             )
             for r in rows
         ]
-    out = [(str(t), r) for t, r in raw if t is not None and str(t).strip()]
+    out: list[tuple[str, dict | None]] = [
+        (str(t), r) for t, r in raw if t is not None and str(t).strip()
+    ]
     skipped = len(raw) - len(out)
     if not out:
         return [], skipped, "Aucun élément à traiter (textes vides ou NULL)."
@@ -106,7 +109,23 @@ def _items_from(
             skipped,
             f"{len(out)} éléments, au-delà du plafond de {cap} par appel : filtrer ou paginer.",
         )
-    return [(t[:_MAX_ITEM_CHARS], r) for t, r in out], skipped, None
+    return out, skipped, None
+
+
+def _sent(text: str) -> str:
+    return text[:_MAX_ITEM_CHARS]
+
+
+def _clipped(text: str) -> dict[str, Any]:
+    """``{"truncated": True, "original_length": n}`` when Jev only sees the
+    first ``_MAX_ITEM_CHARS`` characters of ``text``, else ``{}``."""
+    if len(text) <= _MAX_ITEM_CHARS:
+        return {}
+    return {"truncated": True, "original_length": len(text)}
+
+
+def _clipped_count(sourced: list[tuple[str, dict | None]]) -> int:
+    return sum(len(t) > _MAX_ITEM_CHARS for t, _ in sourced)
 
 
 def _run_all(
@@ -165,10 +184,12 @@ def tool_jev_classify(
     Returns:
         dict: {"status": "success", "total", "counts": {label: n, ...,
             "uncertain": n[, "failed": n]}, "results": [{"index", "label",
-            "confidence", "uncertain", "best_guess", "usage", "item" | "row"},
-            ...],
-            "truncated": bool, "skipped_empty": n} — results capped at 50,
-            counts cover every item; empty or NULL texts are skipped, not sent.
+            "confidence", "uncertain", "best_guess", "usage", "item" | "row"
+            [, "truncated": True, "original_length": n]}, ...],
+            "truncated": bool, "skipped_empty": n, "clipped_items": n} —
+            results capped at 50, counts cover every item; empty or NULL
+            texts are skipped, not sent; an item over 8000 characters is cut
+            and carries its original length, failed entries included.
             On failure: {"status": "error", "message": "..."}.
     """
     if not isinstance(labels, dict) or not (2 <= len(labels) <= _MAX_LABELS):
@@ -212,7 +233,7 @@ def tool_jev_classify(
             "usage": payload.get("usage"),
         }
 
-    answers = _run_all(client, [t for t, _ in sourced], ask)
+    answers = _run_all(client, [_sent(t) for t, _ in sourced], ask)
     fatal = next((a for a in answers if a.get("fatal")), None)
     if fatal and all(a.get("error") for a in answers):
         return {"status": "error", "message": fatal["error"]}
@@ -239,6 +260,7 @@ def tool_jev_classify(
         entry["row" if row is not None else "item"] = (
             row if row is not None else _preview(text)
         )
+        entry.update(_clipped(text))
         results.append(entry)
     return {
         "status": "success",
@@ -247,6 +269,7 @@ def tool_jev_classify(
         "results": results[:_MAX_RETURNED_RESULTS],
         "truncated": len(results) > _MAX_RETURNED_RESULTS,
         "skipped_empty": skipped,
+        "clipped_items": _clipped_count(sourced),
     }
 
 
@@ -288,8 +311,10 @@ def tool_jev_decide(
 
     Returns:
         dict: {"status": "success", "probability": p, "decision":
-            "yes" (p >= 0.7) | "no" (p <= 0.3) | "uncertain"} — treat
-            "uncertain" as "ask a human or look closer".
+            "yes" (p >= 0.7) | "no" (p <= 0.3) | "uncertain"
+            [, "truncated": True, "original_length": n]} — treat
+            "uncertain" as "ask a human or look closer"; a context over 8000
+            characters is cut and carries its original length.
             On failure: {"status": "error", "message": "..."}.
     """
     if not question or not question.strip():
@@ -304,7 +329,7 @@ def tool_jev_decide(
     )
     try:
         answers = client.decide(
-            {"item": item[:_MAX_ITEM_CHARS]}, _yes_no(question, yes_means, no_means)
+            {"item": _sent(item)}, _yes_no(question, yes_means, no_means)
         )["answers"]
         p = round(float(answers["decision"]["noul"]), 3)
     except JevAPIError as exc:
@@ -314,7 +339,12 @@ def tool_jev_decide(
             "status": "error",
             "message": f"Jev indisponible ou réponse inattendue : {exc}",
         }
-    return {"status": "success", "probability": p, "decision": _verdict(p)}
+    return {
+        "status": "success",
+        "probability": p,
+        "decision": _verdict(p),
+        **_clipped(item),
+    }
 
 
 def tool_jev_score(
@@ -340,8 +370,10 @@ def tool_jev_score(
 
     Returns:
         dict: {"status": "success", "total", "above_threshold" (p >= 0.7),
-            "ranking": [{"index", "probability", "item" | "row"}, ...],
-            "failed", "skipped_empty"}.
+            "ranking": [{"index", "probability", "item" | "row"
+            [, "truncated": True, "original_length": n]}, ...],
+            "failed", "skipped_empty", "clipped_items"} — an item over 8000
+            characters is cut and carries its original length.
             On failure: {"status": "error", "message": "..."}.
     """
     if not criterion or not criterion.strip():
@@ -367,12 +399,13 @@ def tool_jev_score(
             )
         }
 
-    answers = _run_all(client, [t for t, _ in sourced], ask)
+    answers = _run_all(client, [_sent(t) for t, _ in sourced], ask)
     scored = [
         {
             "index": i,
             "probability": a["probability"],
             **({"row": row} if row is not None else {"item": _preview(text)}),
+            **_clipped(text),
         }
         for i, ((text, row), a) in enumerate(zip(sourced, answers))
         if "probability" in a
@@ -386,6 +419,7 @@ def tool_jev_score(
         "total": len(sourced),
         "failed": len(sourced) - len(scored),
         "skipped_empty": skipped,
+        "clipped_items": _clipped_count(sourced),
         "above_threshold": sum(s["probability"] >= _YES for s in scored),
         "ranking": scored[: max(1, int(top_k))],
     }

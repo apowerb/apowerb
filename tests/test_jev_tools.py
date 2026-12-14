@@ -8,6 +8,7 @@ returned as data rather than raised.
 
 from __future__ import annotations
 
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -278,6 +279,92 @@ class TestScore:
         assert result["status"] == "success"
         assert result["failed"] == 1
         assert [r["item"] for r in result["ranking"]] == ["a"]
+
+
+class TestClippedItems:
+    """Items longer than ``_MAX_ITEM_CHARS`` are cut before Jev sees them; the
+    cut is reported on the item and counted, never silent."""
+
+    LONG = "crash " * 1500  # 9,000 characters
+
+    def test_long_item_gets_the_flag_and_its_original_length(self, fake):
+        result = jev.tool_jev_classify(labels=_LABELS, items=[self.LONG])
+        entry = result["results"][0]
+        assert entry["truncated"] is True
+        assert entry["original_length"] == 9000
+        assert len(fake.calls[0][0]["item"]) == jev._MAX_ITEM_CHARS
+        assert result["clipped_items"] == 1
+
+    def test_items_up_to_the_limit_are_unchanged(self, fake):
+        at_limit = "x" * jev._MAX_ITEM_CHARS
+        result = jev.tool_jev_classify(labels=_LABELS, items=[at_limit, "app crash"])
+        for entry in result["results"]:
+            assert set(entry) == {
+                "index",
+                "label",
+                "confidence",
+                "uncertain",
+                "best_guess",
+                "usage",
+                "item",
+            }
+        assert fake.calls[0][0]["item"] == at_limit
+        assert result["clipped_items"] == 0
+
+    def test_classify_counts_every_clipped_item(self, fake):
+        result = jev.tool_jev_classify(
+            labels=_LABELS, items=[self.LONG, "app crash", self.LONG]
+        )
+        assert [r.get("truncated", False) for r in result["results"]] == [
+            True,
+            False,
+            True,
+        ]
+        assert result["clipped_items"] == 2
+
+    def test_count_covers_items_beyond_the_returned_results(self, fake):
+        items = [self.LONG] * (jev._MAX_RETURNED_RESULTS + 1)
+        result = jev.tool_jev_classify(labels=_LABELS, items=items)
+        assert len(result["results"]) == jev._MAX_RETURNED_RESULTS
+        assert result["clipped_items"] == len(items)
+
+    def test_score_flags_and_counts_clipped_items(self, fake):
+        result = jev.tool_jev_score(criterion="Urgent", items=[self.LONG, "big deal"])
+        by_index = {r["index"]: r for r in result["ranking"]}
+        assert by_index[0]["truncated"] is True
+        assert by_index[0]["original_length"] == 9000
+        assert "truncated" not in by_index[1]
+        assert result["clipped_items"] == 1
+        assert max(len(state["item"]) for state, _ in fake.calls) == (
+            jev._MAX_ITEM_CHARS
+        )
+
+    def test_long_text_column_is_flagged_on_its_row(self, fake, agent_db):
+        agent_db([{"id": 1, "body": self.LONG}, {"id": 2, "body": "how to share?"}])
+        result = jev.tool_jev_classify(
+            labels=_LABELS, sql="SELECT id, body FROM tickets", text_column="body"
+        )
+        first, second = result["results"]
+        assert first["row"] == {"id": 1, "body": self.LONG}
+        assert first["truncated"] is True
+        assert first["original_length"] == 9000
+        assert "truncated" not in second
+        assert result["clipped_items"] == 1
+
+    def test_whole_row_counts_the_length_of_its_json(self, fake, agent_db):
+        row = {"id": 1, "body": self.LONG}
+        agent_db([row])
+        result = jev.tool_jev_classify(labels=_LABELS, sql="SELECT id, body FROM t")
+        entry = result["results"][0]
+        assert entry["truncated"] is True
+        assert entry["original_length"] == len(json.dumps(row, ensure_ascii=False))
+        assert len(fake.calls[0][0]["item"]) == jev._MAX_ITEM_CHARS
+
+    def test_decide_flags_a_clipped_context(self, fake):
+        result = jev.tool_jev_decide(question="Urgent?", context=self.LONG)
+        assert result["truncated"] is True
+        assert result["original_length"] == 9000
+        assert len(fake.calls[0][0]["item"]) == jev._MAX_ITEM_CHARS
 
 
 class TestErrors:

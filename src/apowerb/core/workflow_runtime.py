@@ -821,13 +821,16 @@ def _jev_classify(labels: dict, text: str, instructions: str, min_confidence: fl
             code="jev_failed",
         )
     row = rows[0]
-    return {
+    out = {
         "label": row.get("label"),
         "confidence": row.get("confidence"),
         "uncertain": bool(row.get("uncertain")),
         "best_guess": row.get("best_guess"),
         "usage": row.get("usage"),
     }
+    if row.get("truncated"):
+        out.update(truncated=True, original_length=row.get("original_length"))
+    return out
 
 
 def _db_params(connection: str, owner_email: str) -> dict:
