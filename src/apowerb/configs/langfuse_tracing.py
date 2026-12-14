@@ -88,10 +88,14 @@ _current_run: ContextVar[_Run | None] = ContextVar("langfuse_run", default=None)
 
 
 def _new_run() -> _Run:
-    from opentelemetry import trace
+    try:
+        from opentelemetry import trace
 
-    context = trace.get_current_span().get_span_context()
-    return _Run(context.span_id if context.is_valid else None)
+        context = trace.get_current_span().get_span_context()
+        return _Run(context.span_id if context.is_valid else None)
+    except Exception:  # noqa: BLE001 - the guard must never cost a run
+        _logger.debug("langfuse: run guard could not start", exc_info=True)
+        return _Run(None)
 
 
 def _warn_once(key: str, message: str) -> None:
@@ -126,12 +130,15 @@ def _watch_export(span: Any, exported: bool) -> None:
 
 
 def _check_run_was_traced(run: _Run) -> None:
-    if _client is not None and not run.root_exported:
-        _warn_once(
-            "scope",
-            f"langfuse: a run ended with no root span from scope {_ADK_SCOPE!r}; "
-            "ADK may have renamed it, leaving traces orphaned",
-        )
+    try:
+        if _client is not None and not run.root_exported:
+            _warn_once(
+                "scope",
+                f"langfuse: a run ended with no root span from scope {_ADK_SCOPE!r}; "
+                "ADK may have renamed it, leaving traces orphaned",
+            )
+    except Exception:  # noqa: BLE001 - the guard must never cost a run
+        _logger.debug("langfuse: run guard check failed", exc_info=True)
 
 
 class _CallLlmTracker(SpanProcessor):
