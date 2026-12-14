@@ -6,6 +6,10 @@ error mapping, and that the API key never appears in an error message.
 
 from __future__ import annotations
 
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -161,3 +165,159 @@ def test_settings_are_read_when_arguments_are_omitted():
 def test_non_positive_timeout_is_refused_not_replaced(timeout):
     with pytest.raises(JevNotConfigured):
         JevClient(api_key=_KEY, transport="openrouter", model="", timeout_s=timeout)
+
+
+# ── custom transport: a self-hosted /v1/systemone server ──────────────
+
+
+class _StubJevHandler(BaseHTTPRequestHandler):
+    """Minimal /v1/systemone server; records what the client sent."""
+
+    received: ClassVar[list[dict]] = []
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length))
+        type(self).received.append(
+            {
+                "path": self.path,
+                "authorization": self.headers.get("Authorization"),
+                "body": body,
+            }
+        )
+        payload = json.dumps(
+            {"answers": {"urgent": {"noul": 0.9}}, "usage": {}}
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *args: object) -> None:
+        return
+
+
+@pytest.fixture()
+def stub_jev_server():
+    _StubJevHandler.received = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _StubJevHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}", _StubJevHandler.received
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+@pytest.mark.parametrize(
+    "base_url,expected_url",
+    [
+        ("http://localhost:8080", "http://localhost:8080/v1/systemone"),
+        ("http://localhost:8080/", "http://localhost:8080/v1/systemone"),
+        ("https://jev.internal/v1/systemone", "https://jev.internal/v1/systemone"),
+        ("https://jev.internal/v1/systemone/", "https://jev.internal/v1/systemone"),
+        ("https://jev.internal/prefix", "https://jev.internal/prefix/v1/systemone"),
+    ],
+)
+def test_custom_transport_normalises_base_url(base_url, expected_url):
+    client = JevClient(
+        api_key=_KEY,
+        transport="custom",
+        model="",
+        timeout_s=5,
+        base_url=base_url,
+    )
+    assert client.url == expected_url
+
+
+def test_custom_transport_without_key_omits_authorization():
+    client = JevClient(
+        api_key="",
+        transport="custom",
+        model="",
+        timeout_s=5,
+        base_url="http://localhost:8080",
+    )
+    with patch.object(
+        jev_client.requests, "post", return_value=_response(200, {"answers": {}})
+    ) as post:
+        client.decide({}, _QUESTIONS)
+    assert "Authorization" not in post.call_args.kwargs["headers"]
+
+
+def test_custom_transport_without_key_keeps_error_text_intact():
+    client = JevClient(
+        api_key="",
+        transport="custom",
+        model="",
+        timeout_s=5,
+        base_url="http://localhost:8080",
+    )
+    with patch.object(
+        jev_client.requests,
+        "post",
+        side_effect=requests.ConnectionError("connection refused"),
+    ):
+        with pytest.raises(JevUnavailable) as exc_info:
+            client.decide({}, _QUESTIONS)
+    assert "connection refused" in str(exc_info.value)
+    assert "***" not in str(exc_info.value)
+
+
+def test_custom_transport_requires_a_base_url():
+    with pytest.raises(JevNotConfigured) as exc_info:
+        JevClient(api_key=_KEY, transport="custom", model="", timeout_s=5, base_url="")
+    assert "JEV_BASE_URL" in str(exc_info.value)
+
+
+@pytest.mark.parametrize("base_url", ["localhost:8080", "ftp://localhost:8080"])
+def test_custom_transport_requires_an_http_scheme(base_url):
+    with pytest.raises(JevNotConfigured) as exc_info:
+        JevClient(
+            api_key=_KEY, transport="custom", model="", timeout_s=5, base_url=base_url
+        )
+    assert "http:// ou https://" in str(exc_info.value)
+
+
+def test_custom_transport_reads_base_url_from_settings():
+    settings = MagicMock(
+        jev_api_key=None,
+        jev_transport="custom",
+        jev_model="",
+        jev_base_url="http://127.0.0.1:8080/",
+        jev_timeout_s=7,
+    )
+    with patch.object(jev_client, "get_settings", return_value=settings):
+        client = JevClient()
+    assert client.url == "http://127.0.0.1:8080/v1/systemone"
+    assert client.model == "jev-1.13.0"
+    assert client.timeout_s == 7
+
+
+@pytest.mark.parametrize(
+    "key,expected_authorization",
+    [("", None), (_KEY, f"Bearer {_KEY}")],
+)
+def test_custom_transport_against_a_stub_server(
+    stub_jev_server, key, expected_authorization
+):
+    base_url, received = stub_jev_server
+    client = JevClient(
+        api_key=key, transport="custom", model="", timeout_s=5, base_url=base_url
+    )
+
+    payload = client.decide({"item": "server down"}, _QUESTIONS)
+
+    assert payload == {"answers": {"urgent": {"noul": 0.9}}, "usage": {}}
+    assert len(received) == 1
+    call = received[0]
+    assert call["path"] == "/v1/systemone"
+    assert call["authorization"] == expected_authorization
+    assert call["body"] == {
+        "model": "jev-1.13.0",
+        "state": {"item": "server down"},
+        "questions": _QUESTIONS,
+    }
