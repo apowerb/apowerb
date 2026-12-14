@@ -26,10 +26,23 @@ import asyncio
 from logging import getLogger
 from typing import Any, Optional
 
+from apowerb.configs.settings import get_settings
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import text
 
-DEPENDENCY_TIMEOUT_S: float = 2.0
+
+def _parse_timeout(env_value: str | None, default: float = 2.0) -> float:
+    """Parse ``HEALTH_DEPENDENCY_TIMEOUT_S``; fall back to *default* when invalid."""
+    if env_value is None:
+        return default
+    try:
+        value = float(env_value)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+DEPENDENCY_TIMEOUT_S: float = get_settings().health_dependency_timeout_s
 
 router = APIRouter(prefix="/health", tags=["health"])
 logger = getLogger(__name__)
