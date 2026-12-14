@@ -552,7 +552,9 @@ class AgentOrchestrator:
             logger.info("Block '%s' not found, creating it...", self.BLOCK_UUID)
 
             # Create the block content that calls your API
-            block_content = """import pandas as pd
+            block_content = """import logging
+
+import pandas as pd
 import requests
 from time import sleep
 
@@ -563,11 +565,14 @@ def load_agent_data(*args, **kwargs):
     agent_meta = kwargs.get('agent_meta', {})
     jwt_token = kwargs.get('jwt_token')
 
+    # Mage passes a logger to each block; fall back to the standard one
+    logger = kwargs.get('logger') or logging.getLogger(__name__)
+
     # Log the received variables
-    print("AGENT EXECUTION STARTED")
-    print(f"Agent ID: {agent_id}")
-    print(f"Agent Meta: {agent_meta}")
-    print(f"JWT Token Present: {bool(jwt_token)}")
+    logger.info("AGENT EXECUTION STARTED")
+    logger.info("Agent ID: %s", agent_id)
+    logger.info("Agent Meta: %s", agent_meta)
+    logger.info("JWT Token Present: %s", bool(jwt_token))
     sleep(6)
 
     # return {"status":"success"}
@@ -611,15 +616,15 @@ def load_agent_data(*args, **kwargs):
         else:
             result = pd.DataFrame([{"response": data}])
 
-        print(f"✓ Request successful: {response.status_code}")
+        logger.info("Request successful: %s", response.status_code)
         return result
 
     except requests.exceptions.HTTPError as e:
-        print(f"✗ HTTP Error: {e}")
-        print(f"Response: {response.text}")
+        logger.error("HTTP Error: %s", e)
+        logger.error("Response: %s", response.text)
         return pd.DataFrame([{"error": str(e), "status": "failed"}])
     except Exception as e:
-        print(f"✗ Error: {e}")
+        logger.exception("Error: %s", e)
         return pd.DataFrame([{"error": str(e), "status": "failed"}])
 """
 
