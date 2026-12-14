@@ -164,6 +164,47 @@ def test_jev_service_maps_the_single_result(monkeypatch):
     assert calls == {"labels": {"ar": "x", "autre": "y"}, "items": ["texte"], "min": 0.8}
 
 
+def test_jev_service_carries_the_clipped_flag(monkeypatch):
+    from apowerb.tools_store.portfolio import jev
+
+    row = {
+        "index": 0,
+        "label": "ar",
+        "confidence": 0.97,
+        "uncertain": False,
+        "best_guess": "ar",
+        "usage": None,
+        "truncated": True,
+        "original_length": 9000,
+    }
+    monkeypatch.setattr(
+        jev, "tool_jev_classify", lambda **k: {"status": "success", "results": [row]}
+    )
+    out = asyncio.run(
+        rt.services_for(ALICE).jev_classify({"ar": "x", "autre": "y"}, "t", "", 0.7)
+    )
+    assert out["truncated"] is True
+    assert out["original_length"] == 9000
+
+
+def test_jev_service_ignores_the_results_cap_flag(monkeypatch):
+    from apowerb.tools_store.portfolio import jev
+
+    # Le ``truncated`` du haut du résultat est le plafond de 50 résultats,
+    # pas une coupe du texte.
+    result = {
+        "status": "success",
+        "truncated": True,
+        "results": [{"index": 0, "label": "ar", "confidence": 0.97}],
+    }
+    monkeypatch.setattr(jev, "tool_jev_classify", lambda **k: result)
+    out = asyncio.run(
+        rt.services_for(ALICE).jev_classify({"ar": "x", "autre": "y"}, "t", "", 0.7)
+    )
+    assert "truncated" not in out
+    assert "original_length" not in out
+
+
 @pytest.mark.parametrize(
     "result",
     [
