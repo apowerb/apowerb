@@ -9,7 +9,6 @@ never break an agent response.
 from __future__ import annotations
 
 import asyncio
-import inspect
 import time
 from typing import Any, Callable, Optional
 
@@ -221,6 +220,9 @@ def _litellm_usage(response: Any) -> Optional[dict]:
         "cached_tokens": count(
             getattr(usage, "prompt_tokens_details", None), "cached_tokens"
         ),
+        "cache_write_tokens": count(
+            getattr(usage, "prompt_tokens_details", None), "cache_write_tokens"
+        ),
         "total_tokens": count(usage, "total_tokens"),
     }
 
@@ -417,6 +419,11 @@ def create_usage_recorder_callback(
                     output_tokens=usage["output_tokens"],
                     thoughts_tokens=usage["thoughts_tokens"],
                     cached_tokens=usage["cached_tokens"],
+                    # ADK puts writes on the response, outside usage_metadata.
+                    cache_write_tokens=getattr(
+                        llm_response, "cache_creation_token_count", None
+                    )
+                    or 0,
                     total_tokens=usage["total_tokens"],
                 )
             )

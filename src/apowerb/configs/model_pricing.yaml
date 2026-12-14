@@ -37,12 +37,42 @@ currency: EUR
 usd_to_eur: 0.8742
 
 sources:
+  anthropic: "https://platform.claude.com/docs/en/about-claude/pricing"
   pricing: "https://ai.google.dev/gemini-api/docs/pricing (relevé le 2026-07-20)"
   fx: "taux USD->EUR du 2026-07-20"
 
 updated_at: "2026-07-20"
 
 models:
+  # Anthropic, tarifs standard par requête. Écriture de cache de 5 minutes.
+  # USD par million (entrée, lecture, écriture, sortie), convertis au taux ci-dessus.
+  anthropic/claude-opus-5-5:  # 4 0.20 5 20
+    input: 3.4968
+    cached_input: 0.174840
+    cache_write_input: 4.3710
+    output: 17.4840
+  anthropic/claude-sonnet-5-5:  # 2 0.10 2.50 10
+    input: 1.7484
+    cached_input: 0.087420
+    cache_write_input: 2.185500
+    output: 8.7420
+  anthropic/claude-fable-5-1:  # 10 0.25 12.50 50
+    input: 8.7420
+    cached_input: 0.218550
+    cache_write_input: 10.927500
+    output: 43.7100
+  anthropic/claude-haiku-5-5:  # 0.10 0.01 0.125 0.50
+    input: 0.087420
+    cached_input: 0.008742
+    cache_write_input: 0.1092750
+    output: 0.437100
+    long_context:  # 0.50 0.05 0.625 2.50
+      above_tokens: 100000
+      input: 0.437100
+      cached_input: 0.043710
+      cache_write_input: 0.5463750
+      output: 2.185500
+
   # --- Google Gemini -------------------------------------------------
   gemini/gemini-3.1-flash-lite:      # 0.25 / 1.50 / 0.025 USD
     input: 0.2186

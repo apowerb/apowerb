@@ -680,3 +680,47 @@ async def test_ttft_marking_never_breaks_the_response(monkeypatch):
     ctx = FakeCallbackContext(session_id="sess-ttft-4")
 
     assert await callback(callback_context=ctx, llm_response=_partial(text="Bon")) is None
+
+
+@pytest.mark.parametrize("writes", [None, 20])
+async def test_cache_writes_on_both_recording_paths(monkeypatch, writes):
+    from types import SimpleNamespace
+
+    import apowerb.helpers.database as db_module
+    from apowerb.core.agent_helpers import usage_recorder
+
+    manager = FakeSessionManager()
+    monkeypatch.setattr(db_module, "sessionmanager", manager)
+    agent = dict(
+        agent_id=42,
+        agent_name="agent42",
+        owner_id=None,
+        model_name="anthropic/claude-sonnet-5-5",
+    )
+    response = FakeLlmResponse(
+        usage_metadata={
+            "prompt_token_count": 100,
+            "cached_content_token_count": 30,
+            "total_token_count": 100,
+        }
+    )
+    details = SimpleNamespace(cached_tokens=30)
+    if writes is not None:
+        response.cache_creation_token_count = writes
+        details.cache_write_tokens = writes
+
+    callback = create_usage_recorder_callback(**agent)
+    await _run_and_wait_scheduled_tasks(
+        callback(callback_context=FakeCallbackContext(), llm_response=response)
+    )
+    usage = SimpleNamespace(
+        prompt_tokens=100, prompt_tokens_details=details, total_tokens=100
+    )
+    usage_recorder.record_completion_usage(SimpleNamespace(usage=usage), **agent)
+    await asyncio.gather(*usage_recorder._pending_writes)
+
+    assert len(manager.store) == 2
+    for row in manager.store:
+        assert row.input_tokens == row.total_tokens == 100
+        assert row.cached_tokens == 30
+        assert row.cache_write_tokens == (writes or 0)
