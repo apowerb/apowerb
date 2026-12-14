@@ -68,6 +68,50 @@ _client: Any = None
 _open_call_llm_spans: set[int] = set()
 _run_async_wrapped = False
 
+# Runtime guard: ADK renaming a span raises nothing, so watch what is exported.
+_USAGE_ATTRIBUTE = "gen_ai.usage.input_tokens"
+_parents_of_billed_spans: set[int] = set()
+_adk_span_seen = False
+_warned: set[str] = set()
+
+
+def _warn_once(key: str, message: str) -> None:
+    if key not in _warned:
+        _warned.add(key)
+        _logger.warning(message)
+
+
+def _watch_export(span: Any, exported: bool) -> None:
+    """Warn when a span and its child both carry token usage. Never raises."""
+    global _adk_span_seen
+
+    try:
+        _adk_span_seen = True
+        span_id = span.context.span_id
+        child_was_billed = span_id in _parents_of_billed_spans
+        _parents_of_billed_spans.discard(span_id)
+        if not exported or _USAGE_ATTRIBUTE not in (span.attributes or {}):
+            return
+        if child_was_billed:
+            _warn_once(
+                "double",
+                "langfuse: a model call is exported as two generations, so its "
+                "cost is counted twice; ADK may have renamed its spans",
+            )
+        if span.parent is not None:
+            _parents_of_billed_spans.add(span.parent.span_id)
+    except Exception:  # noqa: BLE001 - the guard must never cost a trace
+        _logger.debug("langfuse: export guard failed", exc_info=True)
+
+
+def _check_run_was_traced() -> None:
+    if _client is not None and not _adk_span_seen:
+        _warn_once(
+            "scope",
+            f"langfuse: a run ended with no span from scope {_ADK_SCOPE!r}; "
+            "ADK may have renamed it, leaving traces orphaned",
+        )
+
 
 class _CallLlmTracker(SpanProcessor):
     """Span processor remembering which ADK ``call_llm`` spans are open.
@@ -97,16 +141,20 @@ def _missing_vars() -> list[str]:
     return [name for name in _REQUIRED_VARS if not os.getenv(name, "").strip()]
 
 
-def _export_filter(is_default_export_span: Callable[[Any], bool]) -> Callable[[Any], bool]:
+def _export_filter(
+    is_default_export_span: Callable[[Any], bool],
+) -> Callable[[Any], bool]:
     """Langfuse's default selection, plus every span ADK emits."""
 
     def should_export(span: Any) -> bool:
         if not _is_adk(span):
             return is_default_export_span(span)
+        exported = True
         if span.name.startswith(_GENERATE_CONTENT):
             parent = getattr(span, "parent", None)
-            return parent is None or parent.span_id not in _open_call_llm_spans
-        return True
+            exported = parent is None or parent.span_id not in _open_call_llm_spans
+        _watch_export(span, exported)
+        return exported
 
     return should_export
 
@@ -147,6 +195,7 @@ def _wrap_run_async(
             async with aclosing(run_async(self, *args, **kwargs)) as events:
                 async for event in events:
                     yield event
+            _check_run_was_traced()
 
     return labelled_run_async
 
@@ -163,9 +212,7 @@ def _label_runs_with_identity() -> None:
         Runner.run_async = _wrap_run_async(Runner.run_async)
         _run_async_wrapped = True
     except Exception as exc:  # noqa: BLE001 - unlabelled traces beat no traces
-        _logger.warning(
-            "langfuse: traces will carry no user or session id: %s", exc
-        )
+        _logger.warning("langfuse: traces will carry no user or session id: %s", exc)
 
 
 def enable_langfuse_tracing() -> bool:

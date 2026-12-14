@@ -15,7 +15,10 @@ from apowerb.configs import langfuse_tracing as lt
 class _FakeModel(BaseLlm):
     async def generate_content_async(self, llm_request, stream=False):
         yield LlmResponse(
-            content=types.Content(role="model", parts=[types.Part(text="ok")])
+            content=types.Content(role="model", parts=[types.Part(text="ok")]),
+            usage_metadata=types.GenerateContentResponseUsageMetadata(
+                prompt_token_count=3, candidates_token_count=1, total_token_count=4
+            ),
         )
 
 
@@ -32,6 +35,20 @@ class _Collector(SpanProcessor):
         self.spans.append(span)
         if self._should_export(span):
             self.exported.append(span)
+
+
+@pytest.fixture(autouse=True)
+def _reset_guard(monkeypatch):
+    monkeypatch.setattr(lt, "_adk_span_seen", False)
+    monkeypatch.setattr(lt, "_warned", set())
+    monkeypatch.setattr(lt, "_parents_of_billed_spans", set())
+
+
+@pytest.fixture
+def warnings(monkeypatch):
+    messages = []
+    monkeypatch.setattr(lt._logger, "warning", messages.append)
+    return messages
 
 
 def _global_provider():
@@ -55,7 +72,9 @@ async def _run_agent():
 
 
 @pytest.mark.parametrize("schema", ["1", "2"], ids=["legacy", "default"])
-async def test_one_generation_and_a_root_span_are_exported(monkeypatch, schema):
+async def test_one_generation_and_a_root_span_are_exported(
+    monkeypatch, warnings, schema
+):
     monkeypatch.setenv("ADK_TELEMETRY_SCHEMA_VERSION_OPT_IN", schema)
     provider = _global_provider()
     collector = _Collector()
@@ -75,3 +94,33 @@ async def test_one_generation_and_a_root_span_are_exported(monkeypatch, schema):
         if s.name == lt._CALL_LLM or s.name.startswith(lt._GENERATE_CONTENT)
     ]
     assert len(generations) == 1, generations
+    assert warnings == []
+
+
+async def test_guard_warns_once_when_a_call_is_exported_twice(monkeypatch, warnings):
+    monkeypatch.setenv("ADK_TELEMETRY_SCHEMA_VERSION_OPT_IN", "1")
+    monkeypatch.setattr(lt, "_CALL_LLM", "renamed")
+    provider = _global_provider()
+    provider.add_span_processor(_Collector())
+
+    await _run_agent()
+    await _run_agent()
+
+    assert len([m for m in warnings if "two generations" in m]) == 1, warnings
+
+
+def test_guard_warns_once_when_no_adk_span_was_seen(monkeypatch, warnings):
+    monkeypatch.setattr(lt, "_client", object())
+
+    lt._check_run_was_traced()
+    lt._check_run_was_traced()
+
+    assert len(warnings) == 1
+
+
+def test_guard_is_silent_when_langfuse_is_off(monkeypatch, warnings):
+    monkeypatch.setattr(lt, "_client", None)
+
+    lt._check_run_was_traced()
+
+    assert warnings == []
