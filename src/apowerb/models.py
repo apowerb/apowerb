@@ -767,6 +767,7 @@ class LlmUsage(Base):
     output_tokens = Column(Integer, nullable=False, default=0)
     thoughts_tokens = Column(Integer, nullable=False, default=0)
     cached_tokens = Column(Integer, nullable=False, default=0)
+    cache_write_tokens = Column(Integer, nullable=False, default=0, server_default="0")
     total_tokens = Column(Integer, nullable=False, default=0)
     # True quand le tour a consommé la clé mutualisée thaink2 (agent en
     # `thaink2/default`) : c'est la seule consommation que le quota

@@ -43,6 +43,7 @@ def ensure_llm_usage_table() -> None:
                             output_tokens       INTEGER NOT NULL DEFAULT 0,
                             thoughts_tokens     INTEGER NOT NULL DEFAULT 0,
                             cached_tokens       INTEGER NOT NULL DEFAULT 0,
+                            cache_write_tokens  INTEGER NOT NULL DEFAULT 0,
                             total_tokens        INTEGER NOT NULL DEFAULT 0
                         );
 
@@ -92,9 +93,7 @@ def ensure_llm_usage_table() -> None:
             # llm_usage LATER: by then the table is large and the lock is
             # real. Measure first, then use CONCURRENTLY.
             #
-            # The ADD COLUMNs are safe regardless: a nullable column with
-            # no default is a catalog-only change on PG11+, no table
-            # rewrite.
+            # PG11+ can add a constant default without rewriting rows.
             conn.execute(
                 text(
                     f"""
@@ -102,6 +101,8 @@ def ensure_llm_usage_table() -> None:
                         ADD COLUMN IF NOT EXISTS invocation_id VARCHAR(255);
                     ALTER TABLE {settings.db_schema}.llm_usage
                         ADD COLUMN IF NOT EXISTS tool_names TEXT;
+                    ALTER TABLE {settings.db_schema}.llm_usage
+                        ADD COLUMN IF NOT EXISTS cache_write_tokens INTEGER NOT NULL DEFAULT 0;
 
                     CREATE INDEX IF NOT EXISTS ix_llm_usage_invocation
                         ON {settings.db_schema}.llm_usage(invocation_id, id);

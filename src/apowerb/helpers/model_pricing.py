@@ -51,6 +51,7 @@ def estimate_cost_eur(
     output_tokens: int = 0,
     thoughts_tokens: int = 0,
     cached_tokens: int = 0,
+    cache_write_tokens: int = 0,
 ) -> Optional[float]:
     """Estimated EUR cost of one (or an aggregate of) model call(s).
 
@@ -62,7 +63,8 @@ def estimate_cost_eur(
     * ``cached_tokens`` are a SUBSET of ``input_tokens`` already counted
       by the provider's ``prompt_token_count``. They are billed at the
       reduced ``cached_input`` rate, so the full-rate share is
-      ``input_tokens - cached_tokens``.
+      input minus reads and writes. Writes default to the input rate.
+      Price tiered models per request before aggregating costs.
 
     Returns ``None`` when the model has no entry in the grid.
     """
@@ -74,16 +76,23 @@ def estimate_cost_eur(
         return None
 
     try:
-        full_rate_input = max((input_tokens or 0) - (cached_tokens or 0), 0)
+        tier = rates.get("long_context")
+        if tier and (input_tokens or 0) > tier["above_tokens"]:
+            rates = tier
+        input_rate = float(rates.get("input", 0.0))
+        uncached = max((input_tokens or 0) - (cached_tokens or 0), 0)
+        writes = min(max(cache_write_tokens or 0, 0), uncached)
+        write_rate = float(rates.get("cache_write_input", input_rate))
         billable_output = (output_tokens or 0) + (thoughts_tokens or 0)
 
         cost = (
-            full_rate_input * float(rates.get("input", 0.0))
+            (uncached - writes) * input_rate
+            + writes * write_rate
             + (cached_tokens or 0) * float(rates.get("cached_input", 0.0))
             + billable_output * float(rates.get("output", 0.0))
         ) / _PER_MILLION
         return round(cost, 6)
-    except (TypeError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         logger.warning("[MODEL_PRICING] malformed rates for model %r: %s", model, exc)
         return None
 

@@ -73,3 +73,20 @@ class TestEnsureLlmUsageTableOwnerCreatedIndex:
         assert "CREATE TABLE IF NOT EXISTS" in joined
         assert "ix_llm_usage_agent_created" in joined
         assert "ix_llm_usage_owner_created" in joined
+
+
+def test_cache_write_column_on_new_and_existing_tables():
+    from apowerb.helpers import llm_usage_migration as migration
+
+    for exists in (False, True):
+        engine, inspector, statements = _mock_engine(table_exists=exists)
+        with (
+            patch.object(migration, "create_engine", return_value=engine),
+            patch.object(migration, "inspect", return_value=inspector),
+        ):
+            migration.ensure_llm_usage_table()
+        sql = " ".join(" ".join(statements).split())
+        column = "cache_write_tokens INTEGER NOT NULL DEFAULT 0"
+        assert f"ADD COLUMN IF NOT EXISTS {column}" in sql
+        if not exists:
+            assert column in sql.split("ALTER TABLE")[0]
