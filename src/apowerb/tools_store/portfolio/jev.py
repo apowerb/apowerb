@@ -10,6 +10,7 @@ into a label, so the agent can escalate it instead of guessing.
 from __future__ import annotations
 
 import json
+import random
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
@@ -139,6 +140,8 @@ def tool_jev_classify(
     text_column: str | None = None,
     instructions: str = "",
     min_confidence: float = 0.7,
+    audit_rate: float = 0.0,
+    seed: int | None = None,
 ) -> dict[str, Any]:
     """
     Classify each item into one of the given labels with Jev (fast, calibrated).
@@ -147,7 +150,8 @@ def tool_jev_classify(
     reports, e-mails, leads, or the rows of a SQL query. Each item gets its own
     decision. Items below `min_confidence` are returned as uncertain
     (label None, plus Jev's best guess) — review or escalate those instead of
-    trusting the guess.
+    trusting the guess. Confident decisions can also be sampled for review
+    with `audit_rate`.
 
     Args:
         labels (dict[str, str]): 2-20 labels, each mapped to a one-line
@@ -161,20 +165,37 @@ def tool_jev_classify(
         instructions (str): Extra context for the decision (domain, rules).
         min_confidence (float): Below this probability an item is uncertain.
             Default 0.7.
+        audit_rate (float): Fraction of confident decisions to send for review,
+            from 0 to 1. Default 0 (disabled).
+        seed (int | None): Optional seed for reproducible audit sampling.
 
     Returns:
         dict: {"status": "success", "total", "counts": {label: n, ...,
             "uncertain": n[, "failed": n]}, "results": [{"index", "label",
             "confidence", "uncertain", "best_guess", "usage", "item" | "row"},
-            ...],
-            "truncated": bool, "skipped_empty": n} — results capped at 50,
-            counts cover every item; empty or NULL texts are skipped, not sent.
+            ...], "truncated": bool, "skipped_empty": n} — results capped at 50,
+            counts cover every item; audited results additionally include
+            "audit": true. Empty or NULL texts are skipped, not sent.
             On failure: {"status": "error", "message": "..."}.
     """
     if not isinstance(labels, dict) or not (2 <= len(labels) <= _MAX_LABELS):
         return {
             "status": "error",
             "message": f"Fournir entre 2 et {_MAX_LABELS} libellés dans `labels`.",
+        }
+    if (
+        isinstance(audit_rate, bool)
+        or not isinstance(audit_rate, (int, float))
+        or not 0 <= audit_rate <= 1
+    ):
+        return {
+            "status": "error",
+            "message": "`audit_rate` doit être un nombre entre 0 et 1.",
+        }
+    if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+        return {
+            "status": "error",
+            "message": "`seed` doit être un entier ou None.",
         }
     sourced, skipped, error = _items_from(items, sql, text_column)
     if error:
@@ -217,6 +238,7 @@ def tool_jev_classify(
     if fatal and all(a.get("error") for a in answers):
         return {"status": "error", "message": fatal["error"]}
 
+    audit_rng = random.Random(seed) if audit_rate > 0 else None
     counts: dict[str, int] = {k: 0 for k in criteria} | {"uncertain": 0}
     results = []
     for index, ((text, row), a) in enumerate(zip(sourced, answers)):
@@ -228,6 +250,14 @@ def tool_jev_classify(
             uncertain = (
                 a["best_guess"] not in criteria or a["confidence"] < min_confidence
             )
+            audit = (
+                not uncertain
+                and audit_rng is not None
+                and audit_rng.random() < audit_rate
+            )
+            if audit:
+                uncertain = True
+                entry["audit"] = True
             entry.update(
                 label=None if uncertain else a["best_guess"],
                 confidence=a["confidence"],
