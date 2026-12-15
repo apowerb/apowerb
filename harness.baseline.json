@@ -73,7 +73,7 @@
       "src/apowerb/tools_store/portfolio/bigquery.py": 8,
       "src/apowerb/tools_store/portfolio/database.py": 13,
       "src/apowerb/tools_store/portfolio/database_mcp.py": 2,
-      "src/apowerb/tools_store/portfolio/databricks.py": 8,
+      "src/apowerb/tools_store/portfolio/databricks.py": 7,
       "src/apowerb/tools_store/portfolio/datadog.py": 4,
       "src/apowerb/tools_store/portfolio/db_to_rag.py": 6,
       "src/apowerb/tools_store/portfolio/dynamics365.py": 5,

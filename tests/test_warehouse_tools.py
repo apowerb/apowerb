@@ -8,10 +8,13 @@ network, no real warehouse.
 
 from __future__ import annotations
 
+import json
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
+from botocore.exceptions import ClientError
 
 from apowerb.tools_store.portfolio import (
     bigquery,
@@ -20,6 +23,7 @@ from apowerb.tools_store.portfolio import (
     snowflake,
     warehouse_core,
 )
+from apowerb.tools_store.tool_env import with_tool_config
 
 
 def _resp(payload: dict | None = None, status_code: int = 200) -> MagicMock:
@@ -259,6 +263,235 @@ class TestDatabricks:
         assert "table_schema = 'sales'" in statement
 
 
+class TestDatabricksServicePrincipal:
+    """An agent's tool_config can name a secret holding its own principal."""
+
+    PREFIX = "arn:aws:secretsmanager:eu-west-3:123456789012:secret:apowerb/"
+    TOOL = "databricks.tool_databricks_run_query"
+
+    @pytest.fixture(autouse=True)
+    def _cfg(self, monkeypatch):
+        monkeypatch.setenv("DATABRICKS_HOST", "https://instance.databricks.com")
+        monkeypatch.setenv("DATABRICKS_TOKEN", "instance-token")
+        monkeypatch.setenv("DATABRICKS_WAREHOUSE_ID", "instance-wh")
+        monkeypatch.delenv("DATABRICKS_SECRET_ARN", raising=False)
+        monkeypatch.delenv("DATABRICKS_CATALOG", raising=False)
+        monkeypatch.delenv("DATABRICKS_SCHEMA", raising=False)
+        self.allow(monkeypatch, self.PREFIX)
+        self.secrets = {
+            self.PREFIX + name: json.dumps(
+                {
+                    "host": f"{name}.databricks.com",
+                    "client_id": f"id-{name}",
+                    "client_secret": f"hush-{name}",
+                }
+            )
+            for name in ("sales", "finance")
+        }
+        self.aws = MagicMock()
+        self.aws.get_secret_value.side_effect = lambda SecretId: {
+            "SecretString": self.secrets[SecretId]
+        }
+        self.boto = MagicMock(return_value=self.aws)
+        monkeypatch.setattr("boto3.client", self.boto)
+        self.calls: list[tuple] = []
+        self.token_response = None
+        monkeypatch.setattr("httpx.request", self.http)
+
+    @staticmethod
+    def allow(monkeypatch, prefix):
+        monkeypatch.setattr(
+            databricks,
+            "get_settings",
+            lambda: SimpleNamespace(databricks_secret_arn_prefix=prefix),
+        )
+
+    def http(self, method, url, **kwargs):
+        self.calls.append((method, url, kwargs))
+        request = httpx.Request(method, url)
+        if url.endswith("/oidc/v1/token"):
+            if self.token_response is not None:
+                return httpx.Response(**self.token_response, request=request)
+            token = f"oauth-{kwargs['auth'][0]}"
+            return httpx.Response(200, json={"access_token": token}, request=request)
+        state = "SUCCEEDED" if method == "GET" else "PENDING"
+        payload = {"statement_id": "s1", "status": {"state": state}}
+        return httpx.Response(200, json=payload, request=request)
+
+    def agent(self, name, **extra):
+        params = {
+            "DATABRICKS_SECRET_ARN": self.PREFIX + name,
+            "DATABRICKS_WAREHOUSE_ID": f"wh-{name}",
+            **extra,
+        }
+        return with_tool_config(databricks.tool_databricks_run_query, params, self.TOOL)
+
+    def test_each_agent_queries_under_its_own_principal(self):
+        for name in ("sales", "finance", "sales"):
+            self.calls.clear()
+            assert self.agent(name)("SELECT 1")["status"] == "success"
+            token, post, poll = self.calls
+            host = f"https://{name}.databricks.com"
+            assert token[:2] == ("POST", f"{host}/oidc/v1/token")
+            assert token[2]["auth"] == (f"id-{name}", f"hush-{name}")
+            assert token[2]["data"] == {
+                "grant_type": "client_credentials",
+                "scope": "all-apis",
+            }
+            assert post[1] == f"{host}/api/2.0/sql/statements"
+            assert post[2]["json"]["warehouse_id"] == f"wh-{name}"
+            for call in (post, poll):
+                assert call[2]["headers"]["Authorization"] == f"Bearer oauth-id-{name}"
+        assert self.boto.call_args.kwargs["region_name"] == "eu-west-3"
+
+    def test_agent_without_principal_keeps_the_instance_token(self, monkeypatch):
+        # Same name in the worker's own env: not an agent's choice, so ignored.
+        monkeypatch.setenv("DATABRICKS_SECRET_ARN", self.PREFIX + "sales")
+        databricks.tool_databricks_run_query("SELECT 1")
+        assert [c[0] for c in self.calls] == ["POST", "GET"]
+        headers = self.calls[0][2]["headers"]
+        assert headers["Authorization"] == "Bearer instance-token"
+        self.boto.assert_not_called()
+
+    def test_host_comes_from_the_secret_not_from_the_config(self):
+        self.agent("sales", DATABRICKS_HOST="https://evil.example")("SELECT 1")
+        assert self.calls
+        assert all(
+            httpx.URL(url).host == "sales.databricks.com" for _, url, _ in self.calls
+        )
+
+    @pytest.mark.parametrize(
+        "prefix, arn",
+        [
+            ("", PREFIX + "sales"),
+            (PREFIX, PREFIX.replace("apowerb/", "billing/key")),
+            (PREFIX, "sales"),
+        ],
+    )
+    def test_secret_outside_the_operator_prefix_is_never_read(
+        self, monkeypatch, prefix, arn
+    ):
+        self.allow(monkeypatch, prefix)
+        result = self.agent("sales", DATABRICKS_SECRET_ARN=arn)("SELECT 1")
+        assert result["status"] == "error"
+        self.boto.assert_not_called()
+        assert self.calls == []
+
+    @pytest.mark.parametrize(
+        "value",
+        ["hush-not-json", '["hush"]', '{"host": "h", "client_secret": "hush-x"}'],
+    )
+    def test_unusable_secret_fails_without_leak_or_fallback(self, value, caplog):
+        caplog.set_level("DEBUG")
+        self.secrets[self.PREFIX + "sales"] = value
+        result = self.agent("sales", DATABRICKS_TOKEN="other")("SELECT 1")
+        assert result["status"] == "error"
+        assert self.calls == []
+        assert "hush" not in str(result) + caplog.text
+
+    def test_aws_refusal_does_not_reach_the_model(self, caplog):
+        self.aws.get_secret_value.side_effect = ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "role internal-role"}},
+            "GetSecretValue",
+        )
+        result = self.agent("sales")("SELECT 1")
+        assert result["status"] == "error"
+        assert self.calls == []
+        assert "internal-role" not in str(result) + caplog.text
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            {"status_code": 401, "text": "bad hush-sales"},
+            {"status_code": 200, "text": "hush-sales"},
+            {"status_code": 200, "json": {}},
+        ],
+    )
+    def test_refused_principal_fails_without_leak_or_fallback(self, response, caplog):
+        caplog.set_level("DEBUG")
+        self.token_response = response
+        result = self.agent("sales")("SELECT 1")
+        assert result["status"] == "error"
+        assert len(self.calls) == 1
+        assert "hush" not in str(result) + caplog.text
+
+    def test_write_refused_before_the_secret_is_read(self):
+        assert self.agent("sales")("DROP TABLE t")["status"] == "error"
+        self.boto.assert_not_called()
+
+
+class TestDatabricksMetricViews:
+    @pytest.fixture(autouse=True)
+    def _cfg(self, monkeypatch):
+        monkeypatch.setenv("DATABRICKS_HOST", "adb-1.azuredatabricks.net")
+        monkeypatch.setenv("DATABRICKS_TOKEN", "dapi")
+        monkeypatch.delenv("DATABRICKS_CATALOG", raising=False)
+
+    PAGES = [
+        {
+            "tables": [
+                {"full_name": "main.sales_eu.revenue", "table_type": "METRIC_VIEW"},
+                {"full_name": "main.sales_eu.orders", "table_type": "MANAGED"},
+            ],
+            "next_page_token": "p2",
+        },
+        {"next_page_token": "p3"},  # an empty page is not the end
+        {
+            "tables": [
+                {"full_name": "main.salesXeu.other", "table_type": "METRIC_VIEW"},
+                {"full_name": "main.sales_eu.churn", "table_type": "METRIC_VIEW"},
+            ]
+        },
+    ]
+
+    def test_lists_only_metric_views_across_pages(self):
+        with patch("httpx.request", side_effect=map(_resp, self.PAGES)) as req:
+            result = databricks.tool_databricks_list_metric_views("main", "sales_eu")
+        assert [r["metric_view"] for r in result["rows"]] == [
+            "main.sales_eu.revenue",
+            "main.sales_eu.churn",
+        ]
+        assert result["truncated"] is False
+        first, second, third = req.call_args_list
+        assert first.args == (
+            "GET",
+            "https://adb-1.azuredatabricks.net/api/2.1/unity-catalog/table-summaries",
+        )
+        assert first.kwargs["params"]["catalog_name"] == "main"
+        assert second.kwargs["params"]["page_token"] == "p2"
+        assert third.kwargs["params"]["page_token"] == "p3"
+
+    def test_cap_is_flagged(self):
+        with patch("httpx.request", side_effect=map(_resp, self.PAGES)):
+            result = databricks.tool_databricks_list_metric_views("main", max_rows=1)
+        assert len(result["rows"]) == 1
+        assert result["truncated"] is True
+
+    def test_endless_pages_stop_at_the_time_budget(self, monkeypatch):
+        clock = iter(range(0, 10_000, 50))
+        monkeypatch.setattr(databricks.time, "monotonic", lambda: next(clock))
+        with patch("httpx.request", return_value=_resp({"next_page_token": "again"})):
+            result = databricks.tool_databricks_list_metric_views("main")
+        assert result["status"] == "error"
+
+    @pytest.mark.parametrize("args", [(), ("bad name",), ("main", "x' OR 1=1")])
+    def test_needs_valid_names(self, args):
+        with patch("httpx.request") as req:
+            result = databricks.tool_databricks_list_metric_views(*args)
+        assert result["status"] == "error"
+        req.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "sql",
+        [
+            "DESCRIBE TABLE EXTENDED main.sales.revenue AS JSON",
+            "SELECT `Month`, MEASURE(`Total`) FROM main.sales.revenue GROUP BY ALL",
+        ],
+    )
+    def test_guard_lets_metric_view_queries_through(self, sql):
+        assert warehouse_core.validate_read_only_sql(sql) == sql
+
+
 # ═══════════════════════════ BigQuery ═══════════════════════════
 class TestBigQuery:
     @pytest.fixture(autouse=True)
@@ -423,6 +656,12 @@ def test_tools_discovered():
         for p in store.get_tool_expected_params("snowflake.tool_snowflake_run_query")
     }
     assert {"SNOWFLAKE_ACCOUNT", "SNOWFLAKE_TOKEN"} <= keys
+    databricks_tools = store.get_tools_in_category("databricks")
+    assert "databricks.tool_databricks_list_metric_views" in databricks_tools
+    databricks_keys = {
+        p["key"] for p in store.get_tool_expected_params(databricks_tools[0])
+    }
+    assert "DATABRICKS_SECRET_ARN" in databricks_keys
 
 
 def test_rows_result_omits_row_count_when_total_rows_says_it():

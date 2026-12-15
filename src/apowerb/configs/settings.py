@@ -371,6 +371,11 @@ class Settings(BaseSettings):
     s3_access_key_secret: str = ""
     s3_endpoint: str = ""
     s3_bucket_name: str = ""
+    # AWS Secrets Manager ARNs an agent's Databricks tool_config may name must
+    # start with this. Empty: agents cannot name a secret. They are read with
+    # the instance's AWS identity, so any user who knows an allowed ARN can use
+    # the principal it holds.
+    databricks_secret_arn_prefix: str = ""
     # working mode
     working_mode: str = "development"  # or "production"
     test_token: str = ""  # For authentication
