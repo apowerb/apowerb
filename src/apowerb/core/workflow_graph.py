@@ -2175,6 +2175,45 @@ def _file_name(node: Node, rendered: Any, fmt: str) -> str:
     return name + ext
 
 
+def _validate_requires(where: str, requires: Any) -> None:
+    """Un champ amont par entrée ; ``validate_graph`` vérifie ensuite, comme
+    pour tout gabarit, que le nœud est en amont et que le champ peut exister."""
+    if not isinstance(requires, list) or not all(
+        isinstance(t, str) and _TEMPLATE.fullmatch(t.strip()) for t in requires
+    ):
+        raise GraphError(
+            f"{where} : requires doit être une liste de champs amont, un par "
+            "entrée (ex. {{extraction.lignes}})"
+        )
+
+
+def _completeness(
+    requires: list[str], outputs: dict, node_id: str
+) -> dict[str, list[str]]:
+    """Les champs vérifiés, et ceux qui manquent : ``null``, texte blanc,
+    liste ou objet vide. ``0`` et ``false`` sont des valeurs.
+
+    Le contenu d'une collection n'est pas jugé : trois lignes sur quatre, c'est
+    une collection présente.
+    """
+    checked: list[str] = []
+    missing: list[str] = []
+    for m in (m for t in requires for m in _TEMPLATE.finditer(t)):
+        name = m.group(1) + m.group(2)
+        try:
+            value = _lookup(outputs, m.group(1), m.group(2), node_id)
+        except GraphError:
+            # Le chemin traverse une valeur simple (un agent a répondu en
+            # texte) : le champ n'y est pas, c'est ce que le relecteur doit lire.
+            value = None
+        if isinstance(value, str):
+            value = value.strip()
+        checked.append(name)
+        if value is None or (isinstance(value, (str, list, dict)) and not value):
+            missing.append(name)
+    return {"checked": checked, "missing": missing}
+
+
 def _validate_classifier(n: Node) -> None:
     cfg = n.config
     engine = cfg.get("engine", "agent")
@@ -2183,14 +2222,19 @@ def _validate_classifier(n: Node) -> None:
             f"{n.id} : engine inconnu {engine!r} "
             f"(attendu : {', '.join(_CLASSIFIER_ENGINES)})"
         )
-    if engine != "jev":
-        return
     routes = cfg.get("routes") or []
+    if engine != "jev":
+        if any(r.get("requires") for r in routes):
+            # L'ignorer laisserait croire que l'entrée est vérifiée.
+            raise GraphError(f"{n.id} : requires demande engine: jev")
+        return
     for r in routes:
         if r.get("route") == _UNCERTAIN:
             raise GraphError(
                 f"{n.id} : la route {_UNCERTAIN!r} est réservée (cas incertain de Jev)"
             )
+        if "requires" in r:
+            _validate_requires(f"{n.id} : route {r.get('route')!r}", r["requires"])
         desc = r.get("description")
         if not isinstance(desc, str) or not desc.strip():
             raise GraphError(
@@ -2734,10 +2778,34 @@ class _Compiler:
         if result.get("usage") is not None:
             detail["usage"] = result["usage"]
         self._trace.setdefault(node.id, {})["classification"] = detail
-        if result.get("uncertain"):
+        guess = result.get("best_guess") if detail["uncertain"] else detail["label"]
+        requires = next(
+            (r.get("requires") for r in routes if r["route"] == guess), None
+        )
+        missing: list[str] = []
+        if requires:
+            detail["completeness"] = _completeness(requires, self.outputs, node.id)
+            missing = detail["completeness"]["missing"]
+        if missing:
+            # Jev note ce qu'il a lu, pas ce qui manque : aussi sûr soit-il, le
+            # label ne tient pas (#541).
+            detail.update(label=None, uncertain=True, best_guess=guess)
+        if detail["uncertain"]:
             if any(e.source == node.id and e.route == _UNCERTAIN for e in self.g.edges):
                 detail["route"] = _UNCERTAIN
                 return node_input, _UNCERTAIN
+            if missing:
+                raise GraphError(
+                    f"{node.id} : entrée incomplète pour la route {guess!r} "
+                    f"({', '.join(missing)}) et aucune route {_UNCERTAIN!r} "
+                    "n'est branchée",
+                    code="classifier_incomplete",
+                    params={
+                        "node": node.id,
+                        "best_guess": str(guess),
+                        "missing": ", ".join(missing),
+                    },
+                )
             raise GraphError(
                 f"{node.id} : Jev hésite (meilleure route {result.get('best_guess')!r}, "
                 f"confiance {result.get('confidence')}) et aucune route "
