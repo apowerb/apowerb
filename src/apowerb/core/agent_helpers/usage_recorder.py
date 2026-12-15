@@ -30,9 +30,12 @@ AfterModelCallback = Callable[..., Optional[Any]]
 _pending_writes: set[asyncio.Task] = set()
 
 
-def _extract_usage(usage_metadata: Any) -> Optional[dict]:
+def _extract_usage(
+    usage_metadata: Any,
+    llm_response: Any = None,
+) -> Optional[dict]:
     """Normalize ``usage_metadata`` (pydantic object, dict, or ``None``)
-    into a plain dict with the 5 token counts. Returns ``None`` when
+    into a plain dict with the 6 token counts. Returns ``None`` when
     ``usage_metadata`` is absent — the caller treats that as "nothing to
     record" (e.g. an intermediate streaming chunk, or an error response).
     """
@@ -57,6 +60,7 @@ def _extract_usage(usage_metadata: Any) -> Optional[dict]:
         "output_tokens": raw.get("candidates_token_count") or 0,
         "thoughts_tokens": raw.get("thoughts_token_count") or 0,
         "cached_tokens": raw.get("cached_content_token_count") or 0,
+        "cache_write_tokens": getattr(llm_response, "cache_creation_token_count", None) or 0,
         "total_tokens": raw.get("total_token_count") or 0,
     }
 
@@ -194,7 +198,7 @@ async def _persist_usage_row(**fields: Any) -> None:
 
 
 def _litellm_usage(response: Any) -> Optional[dict]:
-    """The 5 token counts of a ``litellm.completion`` response (OpenAI
+    """The 6 token counts of a ``litellm.completion`` response (OpenAI
     shape: ``usage.prompt_tokens`` ...), or ``None`` when it has no usage.
     ``_extract_usage`` reads ADK's Gemini-shaped ``usage_metadata`` and
     would map these to zeros."""
@@ -220,6 +224,9 @@ def _litellm_usage(response: Any) -> Optional[dict]:
         "thoughts_tokens": reasoning,
         "cached_tokens": count(
             getattr(usage, "prompt_tokens_details", None), "cached_tokens"
+        ),
+        "cache_write_tokens": count(
+            getattr(usage, "prompt_tokens_details", None), "cache_write_tokens"
         ),
         "total_tokens": count(usage, "total_tokens"),
     }
@@ -356,7 +363,7 @@ def create_usage_recorder_callback(
                     _mark_time_to_first_token()
                 return None
 
-            usage = _extract_usage(getattr(llm_response, "usage_metadata", None))
+            usage = _extract_usage(getattr(llm_response, "usage_metadata", None), llm_response=llm_response,)
             if usage is None:
                 return None
 
@@ -417,6 +424,7 @@ def create_usage_recorder_callback(
                     output_tokens=usage["output_tokens"],
                     thoughts_tokens=usage["thoughts_tokens"],
                     cached_tokens=usage["cached_tokens"],
+                    cache_write_tokens=usage["cache_write_tokens"],
                     total_tokens=usage["total_tokens"],
                 )
             )

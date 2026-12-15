@@ -103,6 +103,10 @@ def ensure_llm_usage_table() -> None:
                     ALTER TABLE {settings.db_schema}.llm_usage
                         ADD COLUMN IF NOT EXISTS tool_names TEXT;
 
+                    ALTER TABLE {settings.db_schema}.llm_usage
+                        ADD COLUMN IF NOT EXISTS cache_write_tokens
+                        INTEGER NOT NULL DEFAULT 0;
+
                     CREATE INDEX IF NOT EXISTS ix_llm_usage_invocation
                         ON {settings.db_schema}.llm_usage(invocation_id, id);
                     """

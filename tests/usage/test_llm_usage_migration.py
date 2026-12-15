@@ -73,3 +73,39 @@ class TestEnsureLlmUsageTableOwnerCreatedIndex:
         assert "CREATE TABLE IF NOT EXISTS" in joined
         assert "ix_llm_usage_agent_created" in joined
         assert "ix_llm_usage_owner_created" in joined
+
+
+
+    
+    def test_cache_write_column_added_twice_without_error(self):
+        """The migration can run twice without raising or logging an error."""
+        from apowerb.helpers import llm_usage_migration
+
+        engine, inspector, executed_sql = _mock_engine(table_exists=True)
+
+        with (
+            patch.object(llm_usage_migration, "create_engine", return_value=engine),
+            patch.object(llm_usage_migration, "inspect", return_value=inspector),
+            patch.object(
+                llm_usage_migration.DBConfig,
+                "get_db_url",
+                return_value="postgresql+asyncpg://user:password@localhost/test",
+            ),
+            patch.object(llm_usage_migration.logger, "error") as mock_error,
+        ):
+            llm_usage_migration.ensure_llm_usage_table()
+            llm_usage_migration.ensure_llm_usage_table()
+
+        cache_write_queries = [
+            sql for sql in executed_sql if "cache_write_tokens" in sql
+        ]
+
+        assert len(cache_write_queries) == 2
+
+        for sql in cache_write_queries:
+            assert "ADD COLUMN IF NOT EXISTS" in sql
+            assert "INTEGER NOT NULL DEFAULT 0" in sql
+
+        mock_error.assert_not_called()
+        assert engine.dispose.call_count == 2
+
