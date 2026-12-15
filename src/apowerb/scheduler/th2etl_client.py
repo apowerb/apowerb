@@ -345,7 +345,12 @@ class Th2etlAPIClient:
 
     def __init__(self, base_url: str, timeout: int = 15, api_key: str | None = None) -> None:
         if not base_url:
-            raise ValueError("Th2etlAPIClient requires a base_url")
+            # Same reason as in `MageAPIClient.__init__` (#95): raised while the
+            # orchestrator is built, where only this exception becomes a 503.
+            raise OrchestratorUnavailable(
+                "th2etl is not configured: TH2ETL_BASE_URL is empty",
+                unreachable=False,
+            )
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 

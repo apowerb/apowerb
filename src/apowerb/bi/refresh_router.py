@@ -191,9 +191,11 @@ async def list_dashboard_schedules(
             detail=f"Dashboard not found: {dashboard_id}",
         )
 
-    # Fetch all schedules from Mage for the agents pipeline
-    orchestrator = get_orchestrator()
+    # Fetch all schedules from Mage for the agents pipeline. Building the
+    # orchestrator sits inside the `try`: a missing setting is raised there,
+    # as `OrchestratorUnavailable`, and must reach the 503 below (#95).
     try:
+        orchestrator = get_orchestrator()
         all_schedules = orchestrator.client.get_pipeline_schedules(
             orchestrator.PIPELINE_UUID
         )
@@ -283,10 +285,10 @@ async def delete_dashboard_schedule(
             detail=f"Dashboard not found: {dashboard_id}",
         )
 
-    # Verify ownership: the schedule must belong to one of the user's agents
-    orchestrator = get_orchestrator()
-
+    # Verify ownership: the schedule must belong to one of the user's agents.
+    # `get_orchestrator()` inside the `try`, for the same reason as above.
     try:
+        orchestrator = get_orchestrator()
         all_schedules = await asyncio.to_thread(
             orchestrator.client.get_pipeline_schedules,
             orchestrator.PIPELINE_UUID,
