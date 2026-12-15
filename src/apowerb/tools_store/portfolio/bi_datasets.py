@@ -731,6 +731,320 @@ def tool_describe_dataset(dataset_id: str, folder_name: str = "") -> dict:
         return {"success": False, "error": str(e)}
 
 
+# ---------------------------------------------------------------------------
+# Data quality check
+# ---------------------------------------------------------------------------
+
+# A column missing more than this share of its values is worth a warning: a
+# forecast or a model trained on it rests on the rows that happen to be filled.
+_MISSING_WARN_RATIO = 0.2
+# Tukey's fences: a value beyond 1.5 interquartile ranges from the quartiles.
+_IQR_FACTOR = 1.5
+_MIN_VALUES_FOR_OUTLIERS = 4
+# A target with at most this many distinct values is read as classes.
+_MAX_TARGET_CLASSES = 20
+# Below this share, the rarest class is too thin for a model to learn it.
+_MINORITY_WARN_SHARE = 0.1
+# An all-distinct column only reads as an identifier past a handful of rows.
+_MIN_ROWS_FOR_IDENTIFIER = 20
+
+
+def _is_missing(value: Any) -> bool:
+    return value is None or str(value).strip() == ""
+
+
+def _outlier_bounds(numbers: list[float]) -> tuple[float, float] | None:
+    """Tukey's fences, or None when there are too few values to have quartiles."""
+    import statistics
+
+    if len(numbers) < _MIN_VALUES_FOR_OUTLIERS:
+        return None
+    q1, _median, q3 = statistics.quantiles(numbers, n=4, method="inclusive")
+    spread = (q3 - q1) * _IQR_FACTOR
+    return q1 - spread, q3 + spread
+
+
+def _reads_as_classes(values: list[str], counts: dict[str, int]) -> bool:
+    """A target to classify rather than a quantity: few distinct values, and
+    either text or whole numbers (0/1, ratings). Revenue with 15 distinct
+    amounts is still a quantity, because its values are not whole."""
+    if len(counts) > _MAX_TARGET_CLASSES:
+        return False
+    if _infer_column_type(values) != "number":
+        return True
+    try:
+        return all(float(v).is_integer() for v in values)
+    except ValueError:
+        return True
+
+
+def _issue(
+    column: str | None, check: str, severity: str, message: str
+) -> dict[str, Any]:
+    return {"column": column, "check": check, "severity": severity, "message": message}
+
+
+def _quality_report(rows: list[dict[str, Any]], target_var: str = "") -> dict[str, Any]:
+    """Data quality checks on loaded rows, before anyone builds on them.
+
+    Every finding is an entry of ``issues`` with a ``severity``:
+      * ``blocking`` -- nothing sensible can be built: no rows, or a target
+        that is empty or holds a single value;
+      * ``warning``  -- results will be skewed unless the user knows:
+        duplicates, heavy missing values, constant columns, outliers, thin
+        classes in the target;
+      * ``info``     -- worth knowing when choosing columns, such as a column
+        that looks like an identifier and should not be used as a feature.
+
+    ``ready`` is true when no issue is blocking. The report never changes
+    the data: deciding what to drop or fix is the user's call.
+    """
+    issues: list[dict[str, Any]] = []
+    columns = list(rows[0].keys()) if rows else []
+    row_count = len(rows)
+
+    if not rows:
+        issues.append(_issue(None, "empty", "blocking", "The dataset has no rows."))
+
+    seen: set[tuple[str, ...]] = set()
+    duplicate_rows = 0
+    for row in rows:
+        key = tuple("" if _is_missing(row.get(c)) else str(row.get(c)) for c in columns)
+        if key in seen:
+            duplicate_rows += 1
+        else:
+            seen.add(key)
+    if duplicate_rows:
+        issues.append(
+            _issue(
+                None,
+                "duplicate_rows",
+                "warning",
+                f"{duplicate_rows} row(s) repeat an earlier row exactly; they count "
+                "twice in any total, average or model.",
+            )
+        )
+
+    reports = []
+    for col in columns:
+        non_empty = [str(r.get(col)) for r in rows if not _is_missing(r.get(col))]
+        missing = row_count - len(non_empty)
+        col_type = _infer_column_type(non_empty)
+        distinct = len(set(non_empty))
+        entry: dict[str, Any] = {
+            "name": col,
+            "type": col_type,
+            "missing_count": missing,
+            "missing_ratio": round(missing / row_count, 4) if row_count else 0.0,
+            "distinct_count": min(distinct, _MAX_DISTINCT),
+        }
+
+        if row_count and not non_empty:
+            issues.append(
+                _issue(col, "empty_column", "warning", "The column is entirely empty.")
+            )
+        elif entry["missing_ratio"] >= _MISSING_WARN_RATIO:
+            issues.append(
+                _issue(
+                    col,
+                    "missing_values",
+                    "warning",
+                    f"{entry['missing_ratio']:.0%} of the values are missing.",
+                )
+            )
+        if distinct == 1 and row_count > 1:
+            issues.append(
+                _issue(
+                    col,
+                    "constant",
+                    "warning",
+                    "The column holds a single value: it carries no information.",
+                )
+            )
+        if (
+            row_count >= _MIN_ROWS_FOR_IDENTIFIER
+            and distinct == row_count
+            and col_type in ("text", "number")
+            and col != target_var
+        ):
+            issues.append(
+                _issue(
+                    col,
+                    "identifier_like",
+                    "info",
+                    "Every value is distinct: this looks like an identifier, not a "
+                    "feature to model on.",
+                )
+            )
+
+        if col_type == "number":
+            numbers = []
+            for v in non_empty:
+                try:
+                    numbers.append(float(v))
+                except ValueError:
+                    continue
+            bounds = _outlier_bounds(numbers)
+            if bounds is not None:
+                low, high = bounds
+                outliers = sum(1 for n in numbers if n < low or n > high)
+                entry["outlier_count"] = outliers
+                entry["outlier_bounds"] = [round(low, 6), round(high, 6)]
+                if outliers:
+                    issues.append(
+                        _issue(
+                            col,
+                            "outliers",
+                            "warning",
+                            f"{outliers} value(s) fall outside [{low:g}, {high:g}] "
+                            "(1.5 interquartile ranges beyond the quartiles).",
+                        )
+                    )
+        reports.append(entry)
+
+    target: dict[str, Any] | None = None
+    if target_var:
+        values = [
+            str(r.get(target_var)) for r in rows if not _is_missing(r.get(target_var))
+        ]
+        counts: dict[str, int] = {}
+        for v in values:
+            counts[v] = counts.get(v, 0) + 1
+        target = {
+            "name": target_var,
+            "missing_count": row_count - len(values),
+            "distinct_count": len(counts),
+        }
+        if not values:
+            issues.append(
+                _issue(
+                    target_var,
+                    "target_empty",
+                    "blocking",
+                    "The target column has no value to learn from.",
+                )
+            )
+        elif len(counts) == 1:
+            issues.append(
+                _issue(
+                    target_var,
+                    "target_constant",
+                    "blocking",
+                    "The target holds a single value: there is nothing to predict.",
+                )
+            )
+        else:
+            if target["missing_count"]:
+                issues.append(
+                    _issue(
+                        target_var,
+                        "target_missing",
+                        "warning",
+                        f"{target['missing_count']} row(s) have no target value and "
+                        "cannot be used for training.",
+                    )
+                )
+            if _reads_as_classes(values, counts):
+                ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+                target["classes"] = dict(ordered)
+                minority_share = ordered[-1][1] / len(values)
+                target["minority_share"] = round(minority_share, 4)
+                if minority_share < _MINORITY_WARN_SHARE:
+                    issues.append(
+                        _issue(
+                            target_var,
+                            "class_imbalance",
+                            "warning",
+                            f"The rarest class ({ordered[-1][0]!r}) is only "
+                            f"{minority_share:.1%} of the rows: a model can reach "
+                            "a high accuracy while never predicting it.",
+                        )
+                    )
+
+    flagged = {i["column"] for i in issues}
+    return {
+        "row_count": row_count,
+        "column_count": len(columns),
+        "duplicate_rows": duplicate_rows,
+        # Only the columns an issue names: a tool result is paid for in
+        # tokens on every later model call, and a clean column's statistics
+        # tell the agent nothing it needs to act on.
+        "columns": [r for r in reports if r["name"] in flagged],
+        "target": target,
+        "issues": issues,
+        "ready": not any(i["severity"] == "blocking" for i in issues),
+    }
+
+
+async def _async_check_dataset_quality(
+    dataset_id: str, target_var: str, owner: str
+) -> dict:
+    loaded = await _load_owned_dataset_rows(dataset_id, owner, _DESCRIBE_ROW_CAP)
+    if not loaded["success"]:
+        return loaded
+
+    rows = loaded["rows"]
+    if target_var and rows and target_var not in rows[0]:
+        return {
+            "success": False,
+            "error": f"Unknown target column {target_var!r}. "
+            f"Available columns: {', '.join(rows[0].keys())}.",
+        }
+    return {
+        "success": True,
+        "dataset_id": dataset_id,
+        "name": loaded["name"],
+        **_quality_report(rows, target_var),
+        # True: the checks cover only the first rows of the dataset.
+        "truncated": loaded["truncated"],
+    }
+
+
+def tool_check_dataset_quality(
+    dataset_id: str, target_var: str = "", folder_name: str = ""
+) -> dict:
+    """Checks whether a dataset is fit to analyse, forecast or model on,
+    before any result is built from it.
+
+    Reports duplicate rows, missing values per column, constant and empty
+    columns, outliers in numeric columns (beyond 1.5 interquartile ranges)
+    and columns that look like identifiers. With ``target_var``, it also
+    checks the column to predict: missing values, a single value, and, for
+    classes, how rare the rarest one is.
+
+    Use it after tool_describe_dataset and before a forecast or a
+    prediction, and tell the user about every blocking issue and warning.
+    It never modifies the data.
+
+    Args:
+        dataset_id:  The dataset_id (UUID) returned by tool_list_datasets.
+        target_var:  Optional. The column the user wants to forecast or
+            predict.
+        folder_name: Agent folder name (injected automatically).
+
+    Returns:
+        dict with success status; on success, row_count, column_count,
+        duplicate_rows, columns (only the columns an issue names: list of
+        {name, type, missing_count, missing_ratio, distinct_count, and for
+        numbers outlier_count and outlier_bounds}), target (null without target_var; else
+        missing_count, distinct_count, and for classes classes and
+        minority_share), issues (list of {column, check, severity, message},
+        severity being "blocking", "warning" or "info"), ready (False when
+        an issue is blocking) and truncated (True when the checks cover only
+        the first 100000 rows). On failure, the same "not found" message
+        whether the dataset belongs to someone else or does not exist, or
+        the list of columns when target_var is not one of them.
+    """
+    owner = _agent_owner()
+    if not owner:
+        return {"success": False, "error": "No owner context."}
+    try:
+        return _run_async(_async_check_dataset_quality(dataset_id, target_var, owner))
+    except Exception as e:
+        logger.exception("[BI_DATASETS] tool_check_dataset_quality failed")
+        return {"success": False, "error": str(e)}
+
+
 async def _async_describe_sql(sql: str, owner: str) -> dict:
     loaded = await _load_agent_sql_rows(sql, owner, _DESCRIBE_ROW_CAP)
     if not loaded["success"]:
