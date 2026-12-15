@@ -602,8 +602,10 @@ _ERROR_ROUTE = "error"
 # Jamais stockée dans le graphe ni émise.
 _SUCCESS_ROUTE = "__success__"
 # Ce qu'un « Reprendre ici » reprend de l'instantané d'échec pour rejouer
-# l'amont ; ``handled_errors`` garde un échec absorbé visible au rejeu.
-RESUME_KEYS = ("outputs", "routes", "artifacts", "handled_errors")
+# l'amont ; ``handled_errors`` garde un échec absorbé visible au rejeu,
+# ``classifications`` la décision d'un classifieur (sans elle, la trace d'un
+# run repris porte la correction humaine sans ce qu'elle corrige).
+RESUME_KEYS = ("outputs", "routes", "artifacts", "handled_errors", "classifications")
 # Sortie d'un échec géré (``route``, ou ``continue`` sans résultat partiel),
 # la même que la route ``error`` d'un ``try``.
 _ERROR_OUTPUT_KEYS = {"code", "detail", "params", "node"}
@@ -2558,6 +2560,12 @@ class _Compiler:
         )
         # Échecs absorbés par on_error, gardés dans les instantanés.
         self.handled_errors: dict[str, dict] = {}
+        # Décisions des classifieurs Jev, gardées dans les instantanés comme
+        # les échecs absorbés : le nœud rejoué les réémet.
+        self._replay_classifications: dict[str, dict] = dict(
+            resume.get("classifications") or {}
+        )
+        self.classifications: dict[str, dict] = {}
         self.answer: Optional[dict] = resume.get("answer")
         # Prévenu quand la réponse est prise, avant tout nœud en aval : à
         # partir de là, une coupure ne doit plus remettre le run en attente.
@@ -2734,6 +2742,7 @@ class _Compiler:
         if result.get("usage") is not None:
             detail["usage"] = result["usage"]
         self._trace.setdefault(node.id, {})["classification"] = detail
+        self.classifications[node.id] = detail
         if result.get("uncertain"):
             if any(e.source == node.id and e.route == _UNCERTAIN for e in self.g.edges):
                 detail["route"] = _UNCERTAIN
@@ -2963,7 +2972,12 @@ class _Compiler:
         if handled is not None:
             self.handled_errors[node.id] = handled
             base["handled_error"] = handled
-        self.emit({"event": "node_complete", "output": result, "duration_ms": 0, **base})
+        complete = {"event": "node_complete", "output": result, "duration_ms": 0, **base}
+        classification = self._replay_classifications.get(node.id)
+        if classification is not None:
+            self.classifications[node.id] = classification
+            complete["classification"] = classification
+        self.emit(complete)
         if route is not None:
             self.routes[node.id] = route
             self.emit({"event": "route", "route": route, **base})
@@ -3818,6 +3832,7 @@ async def _save_failure(
         "routes": compiler.routes,
         "artifacts": compiler.run_artifacts,
         "handled_errors": compiler.handled_errors,
+        "classifications": compiler.classifications,
         "until": until,
     }
     size = len(json.dumps(snapshot, ensure_ascii=False, default=str).encode("utf-8"))
@@ -3887,6 +3902,7 @@ async def _pause(
         "routes": compiler.routes,
         "artifacts": compiler.run_artifacts,
         "handled_errors": compiler.handled_errors,
+        "classifications": compiler.classifications,
         # Un « Tester jusqu'ici » repris s'arrête au même nœud.
         "until": until,
     }
