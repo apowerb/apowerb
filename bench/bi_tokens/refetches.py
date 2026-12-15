@@ -24,7 +24,8 @@ def _legacy_messages(contents: list[dict]) -> list[dict]:
     return messages
 
 
-def _messages(span: dict) -> tuple[list[dict], list[dict]]:
+def _messages(span: dict) -> tuple[list[dict], list[dict]] | None:
+    """Return the span's input and output messages, or None without captured content."""
     attrs = span["attributes"]
     if span["name"] == "call_llm":
         request = json.loads(attrs.get("gcp.vertex.agent.llm_request", "{}"))
@@ -49,9 +50,8 @@ def _messages(span: dict) -> tuple[list[dict], list[dict]]:
                     json.loads(inputs) if isinstance(inputs, str) else inputs,
                     json.loads(outputs) if isinstance(outputs, str) else outputs,
                 )
-    raise ValueError(
-        "The ADK inference spans must include captured input and output message content."
-    )
+    # A failed LLM call, for example, records no output messages.
+    return None
 
 
 def _call_key(call: dict) -> tuple[str, str]:
@@ -112,12 +112,42 @@ def _latest_results(
                     key = calls.pop(call_id)
                 else:
                     key = name_matches.pop()
-                results[key] = "_compacted" in (part.get("response") or {})
+                response = part.get("response")
+                # The core compacts dict responses only, with a top-level marker.
+                results[key] = isinstance(response, dict) and "_compacted" in response
     return results, unmatched
 
 
+def _count_span(span: dict, legacy: bool) -> tuple[int, int] | None:
+    """Return the span's re-fetches and unmatched results, or None without content."""
+    messages = _messages(span)
+    if messages is None:
+        return None
+    inputs, outputs = messages
+    new_calls = [
+        p
+        for message in outputs
+        for p in message.get("parts", [])
+        if p["type"] == "tool_call"
+    ]
+    if not new_calls:
+        return 0, 0
+    results, unmatched = _latest_results(inputs, legacy)
+    return sum(results.get(_call_key(call), False) for call in new_calls), unmatched
+
+
 def count_refetches(trace: list[dict]) -> dict[str, int]:
-    """Count confirmed re-fetches and unmatched historical results in scored prompts."""
+    """Count confirmed re-fetches and unmatched historical results in scored prompts.
+
+    Inference spans without captured message content are skipped and counted.
+    """
+    if not isinstance(trace, list) or not all(isinstance(s, dict) for s in trace):
+        raise ValueError("Malformed trace: expected a JSON list of span objects.")
+    for index, span in enumerate(trace):
+        if "name" not in span:
+            raise ValueError(
+                f"Malformed trace: span {index} is missing the 'name' field."
+            )
     legacy_ids = {
         span["span_id"]
         for span in trace
@@ -125,29 +155,36 @@ def count_refetches(trace: list[dict]) -> dict[str, int]:
     }
     total = 0
     unmatched = 0
-    found_inference = False
-    for span in trace:
+    inferences = 0
+    skipped = 0
+    for index, span in enumerate(trace):
         legacy = span["name"] == "call_llm"
         if not legacy and (
             span["name"].split(" ", 1)[0] != "generate_content"
             or span.get("parent_span_id") in legacy_ids
         ):
             continue
-        found_inference = True
-        inputs, outputs = _messages(span)
-        new_calls = [
-            p
-            for message in outputs
-            for p in message.get("parts", [])
-            if p["type"] == "tool_call"
-        ]
-        if new_calls:
-            results, unmatched_in_prompt = _latest_results(inputs, legacy)
-            unmatched += unmatched_in_prompt
-            total += sum(results.get(_call_key(call), False) for call in new_calls)
-    if not found_inference:
+        inferences += 1
+        try:
+            counts = _count_span(span, legacy)
+        except KeyError as error:
+            raise ValueError(
+                f"Malformed trace: span {index} ({span['name']}) is missing "
+                f"the {error.args[0]!r} field."
+            ) from error
+        if counts is None:
+            skipped += 1
+            continue
+        total += counts[0]
+        unmatched += counts[1]
+    if not inferences:
         raise ValueError("Trace has no ADK inference spans.")
-    return {"refetches": total, "unmatched": unmatched}
+    if skipped == inferences:
+        raise ValueError(
+            "The ADK inference spans must include captured input and output "
+            "message content."
+        )
+    return {"refetches": total, "unmatched": unmatched, "skipped": skipped}
 
 
 def main() -> None:

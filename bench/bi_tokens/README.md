@@ -94,15 +94,20 @@ supports legacy `call_llm` spans.
 python bench/bi_tokens/refetches.py trace.json
 ```
 
-The JSON output contains `refetches` and `unmatched`. A new call counts if the
-latest visible result for the exact tool and arguments carries the `_compacted`
-marker. An opaque call ID links a result to its original call. IDs of the form
+The JSON output contains `refetches`, `unmatched` and `skipped`. A new call
+counts if the latest visible result for the exact tool and arguments is an
+object that carries the `_compacted` marker as a top-level key. An opaque call ID links a result to its original call. IDs of the form
 `tool_name_index` can come from ADK or a provider, so the script requires a
 unique argument set before using one of these IDs to match by tool name.
 
 `unmatched` counts tool results that could not be paired in the prompts used
 to score new calls. A result replayed in several prompts can contribute several
 sightings. The script continues counting confirmed re-fetches.
+
+`skipped` counts inference spans without captured message content, such as a
+failed LLM call. The script fails only when no inference span has content. A
+trace with a missing field reports the span and the field instead of a
+traceback.
 
 The [test capture](../../tests/fixtures/bi_refetches/dashboard_chat_v2.json)
 comes from replaying the `dashboard_chat` scenario with its first question
