@@ -136,8 +136,8 @@ Les rapports complets et les sorties brutes sont dans `results/`.
   m08:8, m11:14, m13:8). La précision de Haiku est donc une borne basse.
 - Haiku classe parfois un engagement personnel (m11:12) ou un changement de date
   (m10:15) en décision.
-- Haiku écrit des sorties plus longues (environ 1 660 tokens contre 680) : il coûte dix
-  fois moins par réunion, mais il est plus lent au p95.
+- Haiku compte plus de tokens de sortie (environ 1 660 contre 680, raisonnement caché
+  compris) : il coûte dix fois moins par réunion, mais il est plus lent au p95.
 
 ### Limites de ces résultats
 
@@ -156,3 +156,54 @@ Les rapports complets et les sorties brutes sont dans `results/`.
 - Noter un piège par type d'élément (une décision piégée ne devrait pas se déclencher
   sur une action de la même ligne).
 - Lancer d'autres fournisseurs par LiteLLM, avec le même prompt.
+
+## Le même prompt, via un agent apowerb
+
+Le banc peut aussi envoyer le prompt à un agent du produit (`--agent`) au lieu d'appeler
+le modèle en direct : même réunions, même prompt v3, même notation, même séparation.
+
+```bash
+export APOWERB_URL=http://localhost:8000 APOWERB_EMAIL=... APOWERB_PASSWORD=...
+uv run python bench/meeting_minutes/bench.py --model anthropic/claude-haiku-5-5 \
+  --agent <agent> --split eval --repeats 3 --save agent-haiku-eval
+```
+
+L'agent est de type simple (pas « sequential »), sans outils, avec pour instruction le
+message système du banc. L'API est appelée par `POST /api/adk/sessions` puis
+`POST /api/adk/run_sse`, une session par appel. Un tour vide (message de secours
+d'apowerb) compte comme un échec. L'image Docker testée est la 0.2.98.
+
+| `eval`, prompt v3, 3 passages | Haiku seul | Haiku via apowerb | Sonnet seul | Sonnet via apowerb |
+|---|---|---|---|---|
+| Rappel des éléments principaux | 85,3 % | 88,0 % | 84,0 % | 84,0 % |
+| Précision | 61,4 % | 63,4 % | 87,0 % | 87,8 % |
+| Pièges déclenchés | 20,0 % | 20,0 % | 20,0 % | 13,3 % |
+| Bon responsable | 100 % | 100 % | 100 % | 100 % |
+| Latence p95 | 13,7 s | 16,5 s | 9,0 s | 8,7 s |
+| Tokens en entrée | 1 686 | 8 025 | 1 686 | 8 025 |
+| Tokens en sortie (raisonnement compris) | 1 659 | 1 993 | 683 | 764 |
+| Coût par réunion (grille litellm) | 0,0010 $ | 0,0018 $ | 0,0102 $ | 0,0237 $ |
+| Verdict | No-go | No-go | No-go | No-go |
+
+Échecs : Haiku seul (précision, pièges), Haiku via apowerb (précision, pièges, latence),
+Sonnet seul (rappel, pièges), Sonnet via apowerb (rappel, pièges).
+
+### Ce que la comparaison montre
+
+- **La qualité de l'extraction ne change pas de façon mesurable.** Les écarts sont de
+  quelques points, ce qui reste dans le bruit de 12 réunions et 3 passages. Aucun test
+  statistique n'a été fait. Les deux modèles tombent toujours sur le piège N01.
+- **apowerb ajoute environ 6 300 tokens d'instructions en entrée à chaque appel**
+  (8 025 contre 1 686). Le coût affiché est surestimé : l'API met en cache la plus
+  grande partie de ces tokens et les facture moins cher, ce que la grille litellm
+  ignore. Le surcoût réel est donc plus faible.
+- **Haiku perd environ 3 secondes de latence au p95** et passe sous le seuil des 15 s
+  (13,7 s à 16,5 s). Sonnet ne change pas.
+
+### Limites de cette comparaison
+
+- Le banc ne contrôle ni la température ni les instructions que l'agent ajoute au
+  prompt. Les deux modèles raisonnent avant de répondre dans les deux modes.
+- Un premier passage Sonnet via apowerb a échoué avant tout appel au modèle (l'agent
+  n'existait pas encore) ; il a été écarté et refait, une seule fois.
+- Un seul agent par modèle, sur une installation locale de l'image 0.2.98.
