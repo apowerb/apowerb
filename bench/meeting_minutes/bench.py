@@ -29,7 +29,11 @@ import re
 import statistics
 import sys
 import time
+import os
 import unicodedata
+import urllib.parse
+import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -425,6 +429,97 @@ async def ask_model(model: str, prompt: str, timeout: float) -> dict[str, Any]:
     }
 
 
+REPLI = "n'ai pas reussi a formuler"  # message de secours d'apowerb (tour vide)
+
+
+def _post(url: str, data: bytes, headers: dict[str, str], timeout: float) -> str:
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST")  # noqa: S310
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+        return response.read().decode("utf-8")
+
+
+def agent_settings() -> tuple[str, str, str]:
+    base = os.environ.get("APOWERB_URL", "http://localhost:8000").rstrip("/")
+    email = os.environ.get("APOWERB_EMAIL", "")
+    password = os.environ.get("APOWERB_PASSWORD", "")
+    if not (email and password):
+        raise SystemExit(
+            "--agent demande APOWERB_EMAIL et APOWERB_PASSWORD (et APOWERB_URL)"
+        )
+    return base, email, password
+
+
+def agent_login(base: str, email: str, password: str, timeout: float) -> str:
+    form = urllib.parse.urlencode({"username": email, "password": password}).encode()
+    header = {"Content-Type": "application/x-www-form-urlencoded"}
+    return str(
+        json.loads(_post(f"{base}/api/auth/token", form, header, timeout))[
+            "access_token"
+        ]
+    )
+
+
+def ask_agent(
+    base: str,
+    token: str,
+    email: str,
+    agent: str,
+    prompt: str,
+    timeout: float,
+    model: str,
+) -> dict[str, Any]:
+    """Même prompt que pour le modèle seul, mais envoyé à un agent apowerb."""
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    ident = {
+        "agent_name": agent,
+        "user_id": email,
+        "session_id": f"bench-{uuid.uuid4().hex[:12]}",
+    }
+    failed = {"text": "", "latency_s": 0.0, "tokens_in": 0, "tokens_out": 0,
+              "thought_tokens": 0, "cost_usd": None}  # fmt: skip
+    started = time.perf_counter()
+    try:
+        _post(f"{base}/api/adk/sessions", json.dumps(ident).encode(), headers, timeout)
+        started = time.perf_counter()
+        body = {**ident, "streaming": False,
+                "new_message": {"role": "user", "parts": [{"text": prompt}]}}  # fmt: skip
+        raw = _post(
+            f"{base}/api/adk/run_sse", json.dumps(body).encode(), headers, timeout
+        )
+    except Exception as exc:  # noqa: BLE001 - un échec compte comme un raté, latence comprise
+        return {
+            **failed,
+            "error": type(exc).__name__,
+            "latency_s": time.perf_counter() - started,
+        }
+    latency = time.perf_counter() - started
+    texts: list[str] = []
+    usage: dict[str, Any] = {}
+    error = None
+    for line in raw.splitlines():
+        if not line.startswith("data: ") or line[6:].strip() == "[DONE]":
+            continue
+        try:
+            event = json.loads(line[6:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict):
+            usage = event.get("usageMetadata") or usage
+            error = error or event.get("error")
+            for part in (event.get("content") or {}).get("parts", []):
+                if part.get("text") and not part.get("thought"):
+                    texts.append(part["text"])
+    text = "".join(texts)
+    if error or not text.strip() or REPLI in text:
+        error = "erreur_agent" if error else "tour_vide"
+    tokens_in = int(usage.get("promptTokenCount", 0) or 0)
+    tokens_out = int(usage.get("candidatesTokenCount", 0) or 0)
+    return {"text": "" if error else text, "error": error, "latency_s": latency,
+            "tokens_in": tokens_in, "tokens_out": tokens_out,
+            "thought_tokens": int(usage.get("thoughtsTokenCount", 0) or 0),
+            "cost_usd": _cost_usd(model, tokens_in, tokens_out)}  # fmt: skip
+
+
 async def run(
     args: argparse.Namespace, reference: dict, meetings: dict
 ) -> dict[str, Any]:
@@ -435,6 +530,17 @@ async def run(
     counts = empty_counts()
     latencies: list[float] = []
     calls: list[dict[str, Any]] = []
+    token = ""
+    if args.agent:
+        base, email, password = agent_settings()
+        try:
+            token = await asyncio.to_thread(
+                agent_login, base, email, password, args.timeout
+            )
+        except Exception as exc:  # noqa: BLE001
+            raise SystemExit(
+                f"connexion à apowerb impossible ({type(exc).__name__}) : {base}"
+            ) from exc
 
     async def one(mid: str, repeat: int) -> None:
         async with semaphore:
@@ -444,7 +550,19 @@ async def run(
                           "latency_s": 0.0, "tokens_in": 0, "tokens_out": 0, "cost_usd": None}  # fmt: skip
             else:
                 prompt = build_prompt(mid, meetings[mid], reference)
-                answer = await ask_model(args.model, prompt, args.timeout)
+                if args.agent:
+                    answer = await asyncio.to_thread(
+                        ask_agent,
+                        base,
+                        token,
+                        email,
+                        args.agent,
+                        prompt,
+                        args.timeout,
+                        args.model,
+                    )
+                else:
+                    answer = await ask_model(args.model, prompt, args.timeout)
         produced = parse_json(answer["text"])
         for key, value in score_meeting(
             mid, reference, meetings[mid], produced
@@ -454,6 +572,7 @@ async def run(
         calls.append({"meeting": mid, "repeat": repeat, "error": answer["error"],
                       "latency_s": round(answer["latency_s"], 2), "tokens_in": answer["tokens_in"],
                       "tokens_out": answer["tokens_out"], "cost_usd": answer["cost_usd"],
+                      "thought_tokens": answer.get("thought_tokens"),
                       "output": produced})  # fmt: skip
 
     await asyncio.gather(*(one(m, r) for r in range(args.repeats) for m in ids))
@@ -464,6 +583,9 @@ async def run(
     )
     summary["tokens_out_per_meeting"] = round(
         statistics.mean(c["tokens_out"] for c in calls)
+    )
+    summary["thought_tokens_per_meeting"] = round(
+        statistics.mean(c["thought_tokens"] or 0 for c in calls)
     )
     summary["cost_usd_per_meeting"] = (
         round(statistics.mean(costs), 6) if costs else None
@@ -483,7 +605,8 @@ def _pct(value: float | None) -> str:
 def render(args: argparse.Namespace, result: dict[str, Any]) -> str:
     s = result["summary"]
     lines = [
-        f"# Extraction de comptes rendus : {args.model}",
+        f"# Extraction de comptes rendus : {args.model}"
+        + (f" via l'agent apowerb « {args.agent} »" if args.agent else ""),
         "",
         (
             f"- Séparation : `{args.split}` ({len(result['meetings'])} réunions : "
@@ -491,6 +614,12 @@ def render(args: argparse.Namespace, result: dict[str, Any]) -> str:
         ),
         f"- Date du run : {TODAY}. Prompt : {PROMPT_VERSION}.",
     ]
+    if args.agent:
+        lines.append(
+            "- Même prompt que le modèle seul, envoyé par `POST /api/adk/run_sse` à un agent "
+            "sans outils. Les réglages de l'agent (raisonnement, instructions ajoutées par "
+            "apowerb, température) sont ceux du produit."
+        )
     if args.model == "scripted":
         lines.append(
             "- **Modèle scripté : ces chiffres prouvent la tuyauterie, pas un modèle.**"
@@ -515,7 +644,8 @@ def render(args: argparse.Namespace, result: dict[str, Any]) -> str:
         ),
         (
             f"Coût : {s['tokens_in_per_meeting']} tokens en entrée et "
-            f"{s['tokens_out_per_meeting']} en sortie par réunion, "
+            f"{s['tokens_out_per_meeting']} en sortie par réunion "
+            f"(dont {s['thought_tokens_per_meeting']} de raisonnement), "
             f"{s['cost_usd_per_meeting']} $ (grille litellm)."
         ),
     ]
@@ -537,6 +667,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--model", required=True, help="chaîne litellm, ou « scripted »"
+    )
+    parser.add_argument(
+        "--agent",
+        default="",
+        help="nom d'un agent apowerb : le prompt passe par l'API du produit (APOWERB_URL/EMAIL/PASSWORD)",
     )
     parser.add_argument("--split", choices=("dev", "eval", "all"), default="dev")
     parser.add_argument("--repeats", type=int, default=3)
@@ -568,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
         out = HERE / "results"
         out.mkdir(exist_ok=True)
         (out / f"{stem}.md").write_text(report, encoding="utf-8")
-        raw = {"model": args.model, "prompt_version": PROMPT_VERSION,
+        raw = {"model": args.model, "agent": args.agent or None, "prompt_version": PROMPT_VERSION,
                "split": args.split, "repeats": args.repeats,
                "summary": result["summary"], "counts": result["counts"], "calls": result["calls"]}  # fmt: skip
         (out / f"{stem}.json").write_text(
