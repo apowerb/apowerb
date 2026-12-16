@@ -18,7 +18,7 @@ Ces seuils ont été fixés avant le premier passage.
   inventés. Chaque transcription a un en-tête daté et des horodatages ; certains
   intervenants utilisent des abréviations pour les entreprises, que le modèle
   doit savoir relier au bon nom.
-- `data/reference_extraction.json` est la correction : 18 décisions, 41 actions,
+- `data/reference_extraction.json` est la correction : 18 décisions, 42 actions,
   6 changements de date officielle (`jalons`) et 11 pièges (`non_items`). Elle a
   été écrite à la main à partir des transcriptions, **sans modèle**, et figée
   avant tout appel à un modèle. Chaque entrée garde la ligne et la citation
@@ -52,3 +52,21 @@ les tokens, la latence et le coût par réunion.
 - Les réunions s'enchaînent (une réunion reprend parfois une action d'une
   précédente), mais chacune est extraite seule : un changement de date n'est noté
   que d'après ce que dit sa propre transcription.
+
+## Changements après le premier essai
+
+Un premier passage de Claude Haiku (séparation `dev`, un passage) a montré trois
+défauts de mesure. Ils ont été corrigés avant tout verdict, et rien n'a été ajouté
+à la correction parce qu'un modèle s'y trompait.
+
+- Cinq actions sont ancrées sur un ordre donné par quelqu'un d'autre (A08, A15,
+  A19, A21, A36). La réponse de la personne en charge, à la ligne suivante, est
+  maintenant acceptée (champ `lines`). Ces cinq-là ont été repérées par une règle
+  mécanique sur la correction, pas d'après les réponses du modèle.
+- Un élément en plus qui vise une action déjà retrouvée est un doublon : il ne
+  compte ni comme trouvaille ni comme invention, et le rapport indique combien il y
+  en a.
+- Un rappel manquant (m12, ligne 14, rappel de A23) a été ajouté à la correction
+  (A42), conformément à sa propre définition d'un rappel.
+
+Les seuils n'ont pas changé.

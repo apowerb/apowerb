@@ -10,7 +10,8 @@
   "effective_date": "Décisions : date d'entrée en vigueur, quand il y en a une ; null sinon.",
   "decided_by": "Décisions : personnes qui décident (liste) ; null si le transcript ne l'attribue pas.",
   "reminder_of": "Actions : id de l'action déjà confiée dans une réunion antérieure et redite ici.",
-  "supersedes": "Actions : id de l'action dont celle-ci reporte l'échéance."
+  "supersedes": "Actions : id de l'action dont celle-ci reporte l'échéance.",
+  "lines": "Lignes acceptées pour une action donnée sous forme d'ordre : l'ordre d'un autre et la réponse de la personne en charge à la ligne suivante."
  },
  "items": [
   {
@@ -214,6 +215,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 16,
+   "lines": [
+    16,
+    17
+   ],
    "quote": "Marc, tu signes le 17",
    "note": ""
   },
@@ -361,6 +366,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 18,
+   "lines": [
+    18,
+    19
+   ],
    "quote": "Je veux un audit sur place",
    "note": "ordre de Hugo ; date confirmée par Samir (« D'accord pour le 27 »)"
   },
@@ -471,6 +480,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 12,
+   "lines": [
+    12,
+    13
+   ],
    "quote": "relance Moulex : je veux une offre actualisée",
    "note": "échéance dite plus loin (« une réponse avant le 23 avril »)"
   },
@@ -533,6 +546,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 11,
+   "lines": [
+    11,
+    12
+   ],
    "quote": "Julien, tu signes la commande le 5 mai",
    "note": ""
   },
@@ -634,6 +651,23 @@
    "line": 12,
    "quote": "Je vais surveiller ça avec Moulex",
    "note": ""
+  },
+  {
+   "id": "A42",
+   "meeting": "m12",
+   "kind": "action",
+   "label": "Terminer le dossier de récupération de l'acompte avec le juridique (rappel)",
+   "importance": "principale",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": "2025-05-30",
+   "due_hint": null,
+   "reminder_of": "A23",
+   "supersedes": null,
+   "line": 14,
+   "quote": "Je le termine d'ici le 30 mai comme prévu",
+   "note": "rappel de m11"
   },
   {
    "id": "D14",
@@ -859,6 +893,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 11,
+   "lines": [
+    11,
+    12
+   ],
    "quote": "Claire, tu informes Valtrans avant le 27 juin",
    "note": ""
   },

@@ -159,8 +159,12 @@ def _as_int(value: Any) -> int | None:
 
 
 def _affinity(item: dict[str, Any], ref: dict[str, Any]) -> float | None:
-    """Force du lien entre un élément du modèle et une entrée de référence."""
-    same_line = _as_int(item.get("line")) == ref["line"]
+    """Force du lien entre un élément du modèle et une entrée de référence.
+
+    ``lines`` liste les lignes acceptées quand une action tient sur un ordre et
+    sur la réponse de la personne en charge (sinon, seulement ``line``).
+    """
+    same_line = _as_int(item.get("line")) in (ref.get("lines") or [ref["line"]])
     overlap = _overlap(str(item.get("quote", "")), ref["quote"])
     if not (same_line or overlap >= MATCH_OVERLAP):
         return None
@@ -189,6 +193,7 @@ def empty_counts() -> dict[str, int]:
         "principal_total", "principal_found", "mineure_total", "mineure_found",
         "traps_total", "traps_hit", "owner_n", "owner_ok", "due_n", "due_ok",
         "jalon_total", "jalon_found", "jalon_spurious", "invalid_json", "calls",
+        "duplicates",
     )  # fmt: skip
     return dict.fromkeys(keys, 0)
 
@@ -246,7 +251,22 @@ def score_meeting(
                 if item.get("due") == ref["due"]:
                     counts["due_ok"] += 1
 
-    leftovers = [item for mi, item in enumerate(items) if mi not in used_items]
+    # Un élément en plus qui vise une action déjà retrouvée est un doublon : il ne
+    # compte ni comme trouvaille ni comme invention.
+    leftovers = []
+    for mi, item in enumerate(items):
+        if mi in used_items:
+            continue
+        twin = any(
+            item.get("kind") == refs[ri]["kind"]
+            and _affinity(item, refs[ri]) is not None
+            for ri in used_refs
+        )
+        if twin:
+            counts["duplicates"] += 1
+        else:
+            leftovers.append(item)
+    counts["returned"] -= counts["duplicates"]
     for trap in traps:
         if any(_affinity(item, trap) is not None for item in leftovers):
             counts["traps_hit"] += 1
@@ -281,6 +301,7 @@ def summarize(counts: dict[str, int], latencies: list[float]) -> dict[str, Any]:
         "jalon_recall": _ratio(counts["jalon_found"], counts["jalon_total"]),
         "jalon_spurious_per_call": _ratio(counts["jalon_spurious"], counts["calls"]),
         "invalid_json_rate": _ratio(counts["invalid_json"], counts["calls"]),
+        "duplicates": counts["duplicates"],
         "median_latency_s": round(statistics.median(lat), 2) if lat else None,
         "p95_latency_s": round(p95, 2) if p95 is not None else None,
     }
@@ -476,7 +497,8 @@ def render(args: argparse.Namespace, result: dict[str, Any]) -> str:
             f"bonne échéance {_pct(s['due_accuracy'])}, "
             f"jalons retrouvés {_pct(s['jalon_recall'])} "
             f"({s['jalon_spurious_per_call']} jalon(s) en trop par réunion), "
-            f"JSON invalide {_pct(s['invalid_json_rate'])}."
+            f"JSON invalide {_pct(s['invalid_json_rate'])}, "
+            f"doublons ignorés {s['duplicates']}."
         ),
         (
             f"Coût : {s['tokens_in_per_meeting']} tokens en entrée et "

@@ -160,3 +160,51 @@ def test_scripted_answer_is_deterministic_and_valid_json() -> None:
 def test_dev_and_eval_splits_do_not_overlap() -> None:
     assert set(bench.DEV) <= set(MEETINGS)
     assert len(set(MEETINGS) - set(bench.DEV)) == 12
+
+
+def _replace_item(outputs: dict[str, Any], ref_id: str, **changes: Any) -> None:
+    entry = next(r for r in REFERENCE["items"] if r["id"] == ref_id)
+    items = outputs[entry["meeting"]]["items"]
+    index = next(i for i, it in enumerate(items) if it["line"] == entry["line"])
+    items[index] = _as_output(entry, **changes)
+
+
+def test_an_order_answered_on_the_next_line_matches_either_line() -> None:
+    outputs = _perfect()
+    entry = next(r for r in REFERENCE["items"] if r["id"] == "A19")
+    assert entry["lines"] == [entry["line"], entry["line"] + 1]
+    _replace_item(
+        outputs,
+        "A19",
+        line=entry["line"] + 1,
+        quote="Je leur écris aujourd'hui",
+        label="Relancer Moulex",
+    )
+    assert _total(outputs)["recall_principal"] == 1.0
+
+
+def test_a_twin_of_a_found_action_is_ignored_not_counted_as_invented() -> None:
+    outputs = _perfect()
+    entry = next(r for r in REFERENCE["items"] if r["id"] == "A36")
+    twin = _as_output(
+        entry,
+        line=entry["line"] + 1,
+        quote="Je prépare le message",
+        label="Préparer le message",
+    )
+    outputs[entry["meeting"]]["items"].append(twin)
+    summary = _total(outputs)
+    assert summary["precision"] == 1.0
+    assert summary["duplicates"] == 1
+
+
+def test_a_second_item_on_an_unrelated_line_is_still_invented() -> None:
+    outputs = _perfect()
+    entry = next(r for r in REFERENCE["items"] if r["id"] == "A36")
+    stray = _as_output(
+        entry, line=entry["line"] + 3, quote="rien à voir", label="autre chose"
+    )
+    outputs[entry["meeting"]]["items"].append(stray)
+    summary = _total(outputs)
+    assert summary["precision"] < 1.0
+    assert summary["duplicates"] == 0
