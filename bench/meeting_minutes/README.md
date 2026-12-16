@@ -76,3 +76,16 @@ sont ancrées sur la réponse de la personne, alors que l'ordre qui la précède
 à elle par son prénom, décrit la même action. Les deux lignes sont maintenant
 acceptées. Ces quatre-là sont sorties d'une recherche mécanique sur les 20 réunions
 (dev et eval traitées pareil), suivie d'une relecture qui a écarté deux faux positifs.
+
+## Historique du prompt
+
+- **v1** : premier jet (définitions de la correction, une seule règle de prudence).
+- **v2** : règles ajoutées d'après les erreurs vues sur les réunions de
+  développement (maintien provisoire, une décision par choix, engagements courts,
+  dates de jalon, date de prochaine réunion). Aucune citation des transcriptions ni de
+  la correction n'a été mise dans le prompt.
+
+Les pièges de ce scénario reviennent par familles : une règle tirée d'une erreur vue
+sur `dev` aide aussi sur les réunions d'évaluation qui contiennent la même famille de
+pièges. Le verdict dit donc si le prompt tient sur les autres occurrences de ces
+familles, pas s'il tiendrait sur n'importe quelle réunion.

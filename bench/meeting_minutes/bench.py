@@ -38,6 +38,7 @@ TODAY = dt.datetime.now(dt.UTC).date().isoformat()
 DATA = HERE / "data"
 
 DEV = ("m02", "m04", "m06", "m09", "m12", "m14", "m16", "m18")
+PROMPT_VERSION = "v2"  # v1 : premier jet ; v2 : règles tirées des erreurs vues sur dev
 
 # Seuils du README, fixés avant le premier passage.
 GO = {
@@ -60,10 +61,21 @@ PROMPT = """Voici la transcription d'une réunion. Chaque ligne commence par son
 Définitions :
 - décision : {decision}
 - action : {action}
-Ne retiens que ce qui est ferme : pas une intention vague, pas l'annonce d'une
-décision future, pas une proposition refusée. Résous les dates relatives
-(« vendredi », « la semaine du 7 ») à partir de la date de la réunion.
-Utilise le nom complet des personnes tel qu'il figure dans la liste des participants.
+Règles :
+- Ne retiens que ce qui est ferme : pas une intention vague, pas l'annonce d'une
+  décision future, pas une proposition refusée, pas un maintien provisoire ou
+  sous réserve.
+- Retenir une option et en écarter une autre sont deux décisions distinctes, même
+  dites dans la même phrase : un élément par choix.
+- Les engagements courts comptent dès qu'une personne nommée s'engage, même sans
+  échéance.
+- Un changement de date officielle d'un jalon (T1, SOP...) se note uniquement dans
+  « jalons », jamais dans « items ». Une date simplement confirmée, ou la date d'une
+  prochaine réunion, n'est ni un jalon ni une décision.
+- Résous les dates relatives (« vendredi », « la semaine du 7 ») à partir de la
+  date de la réunion.
+- Utilise le nom complet des personnes tel qu'il figure dans la liste des
+  participants.
 
 Réponds avec ce JSON :
 {{
@@ -476,7 +488,7 @@ def render(args: argparse.Namespace, result: dict[str, Any]) -> str:
             f"- Séparation : `{args.split}` ({len(result['meetings'])} réunions : "
             f"{', '.join(result['meetings'])}), {args.repeats} passage(s) chacune."
         ),
-        f"- Date du run : {TODAY}.",
+        f"- Date du run : {TODAY}. Prompt : {PROMPT_VERSION}.",
     ]
     if args.model == "scripted":
         lines.append(
@@ -555,7 +567,8 @@ def main(argv: list[str] | None = None) -> int:
         out = HERE / "results"
         out.mkdir(exist_ok=True)
         (out / f"{stem}.md").write_text(report, encoding="utf-8")
-        raw = {"model": args.model, "split": args.split, "repeats": args.repeats,
+        raw = {"model": args.model, "prompt_version": PROMPT_VERSION,
+               "split": args.split, "repeats": args.repeats,
                "summary": result["summary"], "counts": result["counts"], "calls": result["calls"]}  # fmt: skip
         (out / f"{stem}.json").write_text(
             json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8"
