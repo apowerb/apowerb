@@ -33,11 +33,19 @@ class MageAPIClient:
         self.api_key = settings.api_key
         self.project_name = settings.project_name
 
-        # Validate critical settings
+        # A missing setting means the orchestrator cannot be asked at all, so it
+        # leaves as the exception every route already turns into a 503. A
+        # ValueError raised here, while the client is being built, reached no
+        # handler and answered a bare 500 (#95). `unreachable=False`: nothing
+        # was called, the installation is incomplete.
         if not self.base_url:
-            raise ValueError("Mage base_url is not configured in settings")
+            raise OrchestratorUnavailable(
+                "Mage is not configured: BASE_URL is empty", unreachable=False
+            )
         if not self.api_key:
-            raise ValueError("Mage api_key is not configured in settings")
+            raise OrchestratorUnavailable(
+                "Mage is not configured: API_KEY is empty", unreachable=False
+            )
 
         logger.info(
             "[Mage] API client initialized: base_url=%s project=%s "
