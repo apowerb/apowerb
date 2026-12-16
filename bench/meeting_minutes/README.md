@@ -70,3 +70,9 @@ défauts de mesure. Ils ont été corrigés avant tout verdict, et rien n'a ét�
   (A42), conformément à sa propre définition d'un rappel.
 
 Les seuils n'ont pas changé.
+
+Un deuxième passage a montré le cas inverse : quatre actions (A06, A07, A18, A33)
+sont ancrées sur la réponse de la personne, alors que l'ordre qui la précède, adressé
+à elle par son prénom, décrit la même action. Les deux lignes sont maintenant
+acceptées. Ces quatre-là sont sorties d'une recherche mécanique sur les 20 réunions
+(dev et eval traitées pareil), suivie d'une relecture qui a écarté deux faux positifs.

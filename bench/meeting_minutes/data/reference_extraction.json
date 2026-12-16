@@ -139,6 +139,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 16,
+   "lines": [
+    15,
+    16
+   ],
    "quote": "Noté, je l'ajoute.",
    "note": ""
   },
@@ -156,6 +160,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 14,
+   "lines": [
+    13,
+    14
+   ],
    "quote": "je le livre au plus tard le 11 février",
    "note": ""
   },
@@ -449,6 +457,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 16,
+   "lines": [
+    15,
+    16
+   ],
    "quote": "audit de suivi d'ici le 15 avril",
    "note": ""
   },
@@ -828,6 +840,10 @@
    "reminder_of": null,
    "supersedes": null,
    "line": 13,
+   "lines": [
+    12,
+    13
+   ],
    "quote": "Je te le livre pour le 18 juin",
    "note": ""
   },

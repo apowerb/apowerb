@@ -78,3 +78,14 @@ def test_every_meeting_has_a_transcript(
 ) -> None:
     used = {entry["meeting"] for entry in _entries(reference)}
     assert used <= set(transcripts)
+
+
+def test_accepted_lines_contain_the_main_line_and_exist(
+    reference: dict[str, Any], transcripts: dict[str, list[str]]
+) -> None:
+    for entry in reference["items"]:
+        lines = entry.get("lines")
+        if not lines:
+            continue
+        assert entry["line"] in lines, entry["id"]
+        assert max(lines) <= len(transcripts[entry["meeting"]]), entry["id"]
