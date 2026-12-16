@@ -89,3 +89,11 @@ Les pièges de ce scénario reviennent par familles : une règle tirée d'une er
 sur `dev` aide aussi sur les réunions d'évaluation qui contiennent la même famille de
 pièges. Le verdict dit donc si le prompt tient sur les autres occurrences de ces
 familles, pas s'il tiendrait sur n'importe quelle réunion.
+- **v3** : la v2 envoyait tout changement de date de jalon dans `jalons` seulement,
+  ce qui faisait rater une décision formelle qui change une date (D17, ratée dans 2
+  passages sur 3). La règle devient : dans `jalons` ; et aussi dans `items` si une
+  décision formelle l'a prise.
+
+Une action confiée à deux personnes (A15) est comptée comme un seul élément. Un
+modèle qui en renvoie un par personne voit le second compté comme un élément en
+trop, ce qui arrive de temps en temps et que la correction ne rattrape pas.

@@ -38,7 +38,7 @@ TODAY = dt.datetime.now(dt.UTC).date().isoformat()
 DATA = HERE / "data"
 
 DEV = ("m02", "m04", "m06", "m09", "m12", "m14", "m16", "m18")
-PROMPT_VERSION = "v2"  # v1 : premier jet ; v2 : règles tirées des erreurs vues sur dev
+PROMPT_VERSION = "v3"  # v1 : premier jet ; v2 : règles tirées de dev ; v3 : voir README
 
 # Seuils du README, fixés avant le premier passage.
 GO = {
@@ -69,9 +69,10 @@ Règles :
   dites dans la même phrase : un élément par choix.
 - Les engagements courts comptent dès qu'une personne nommée s'engage, même sans
   échéance.
-- Un changement de date officielle d'un jalon (T1, SOP...) se note uniquement dans
-  « jalons », jamais dans « items ». Une date simplement confirmée, ou la date d'une
-  prochaine réunion, n'est ni un jalon ni une décision.
+- Un changement de date officielle d'un jalon (T1, SOP...) se note dans « jalons ».
+  S'il résulte d'une décision formelle prise en réunion, il se note aussi dans
+  « items » comme décision ; sinon, jamais dans « items ». Une date simplement
+  confirmée, ou la date d'une prochaine réunion, n'est ni un jalon ni une décision.
 - Résous les dates relatives (« vendredi », « la semaine du 7 ») à partir de la
   date de la réunion.
 - Utilise le nom complet des personnes tel qu'il figure dans la liste des
