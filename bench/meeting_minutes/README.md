@@ -97,3 +97,62 @@ familles, pas s'il tiendrait sur n'importe quelle réunion.
 Une action confiée à deux personnes (A15) est comptée comme un seul élément. Un
 modèle qui en renvoie un par personne voit le second compté comme un élément en
 trop, ce qui arrive de temps en temps et que la correction ne rattrape pas.
+
+## Résultats
+
+Séparation `eval` (12 réunions), prompt v3 figé avant ce passage, 3 passages par
+réunion. Rien n'a été retouché après avoir vu ces chiffres.
+
+| Mesure | Haiku 5.5 | Sonnet 5.5 | Seuil |
+|---|---|---|---|
+| Rappel des éléments principaux | 85,3 % | 84,0 % | ≥ 85 % |
+| Précision | 61,4 % | 87,0 % | ≥ 80 % |
+| Pièges déclenchés | 20,0 % | 20,0 % | ≤ 10 % |
+| Bon responsable (actions retrouvées) | 100 % | 100 % | ≥ 90 % |
+| Latence p95 par réunion | 13,7 s | 9,0 s | < 15 s |
+| Coût par réunion (grille litellm) | 0,0010 $ | 0,0102 $ | |
+| Verdict | **No-go** (précision, pièges) | **No-go** (rappel, pièges) | |
+
+Les rapports complets et les sorties brutes sont dans `results/`.
+
+### Ce que les erreurs montrent
+
+- **Le réglage sur `dev` ne passe pas tel quel sur `eval`.** Sur `dev` (prompt v3, 3
+  passages), Haiku avait 90,7 % de rappel et 90,9 % de précision ; sur `eval`, la
+  précision tombe à 61,4 %. Sonnet n'a été lancé que sur `eval`.
+- **Deux décisions sont ratées par les deux modèles à chaque passage** : un
+  fournisseur « écarté pour l'instant » (D07) et l'accord du client « à condition que
+  le T1 tienne » (D18). La règle du prompt v2 (« pas de maintien provisoire ou sous
+  réserve ») les exclut très probablement : elle a réglé un piège sur `dev` et coûte
+  ces deux décisions sur `eval`. Ce lien n'a pas été testé, car on ne retouche plus le
+  prompt après `eval`.
+- **D09 (annonce d'organisation) et D06 (décision rapportée par un tiers)** sont
+  surtout ratées par Sonnet.
+- **Les 20 % de pièges viennent d'un seul piège (N01), déclenché par les deux modèles à
+  chaque passage.** La ligne contient aussi un vrai engagement (« je regarderai
+  Chemvalor aussi pour comparer ») : l'action proposée par les modèles est défendable.
+- **Une partie des éléments « en trop » de Haiku sont de vrais engagements ou annonces
+  que la correction ne contient pas** (par exemple m01:7, m01:13, m01:18, m05:13,
+  m08:8, m11:14, m13:8). La précision de Haiku est donc une borne basse.
+- Haiku classe parfois un engagement personnel (m11:12) ou un changement de date
+  (m10:15) en décision.
+- Haiku écrit des sorties plus longues (environ 1 660 tokens contre 680) : il coûte dix
+  fois moins par réunion, mais il est plus lent au p95.
+
+### Limites de ces résultats
+
+- La correction est incomplète sur les éléments périphériques (annonces d'organisation,
+  engagements courts, sous-actions). Elle n'a pas été complétée après `eval`, pour ne
+  pas écrire la correction d'après les réponses.
+- Elle a été écrite par une seule personne, et le piège N01 est ambigu.
+- Les règles du prompt viennent d'erreurs vues sur `dev` ; les pièges du scénario
+  reviennent par familles.
+- Deux modèles du même fournisseur, deux comparaisons seulement.
+
+### Pistes
+
+- Une seconde annotation indépendante de la correction, avec une catégorie
+  « périphérique » mesurée à part.
+- Noter un piège par type d'élément (une décision piégée ne devrait pas se déclencher
+  sur une action de la même ligne).
+- Lancer d'autres fournisseurs par LiteLLM, avec le même prompt.
