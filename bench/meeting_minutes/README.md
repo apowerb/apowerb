@@ -1,0 +1,54 @@
+# Comptes rendus de réunion : quel modèle extrait fiablement décisions et actions ?
+
+Ce banc sert à choisir quels modèles proposer pour un agent de comptes rendus.
+Un modèle est **Go** s'il atteint **tous** ces seuils sur les réunions d'évaluation :
+
+- rappel des éléments *principaux* (décisions et actions) d'**au moins 85 %** ;
+- précision sur l'ensemble de ce qu'il renvoie d'**au moins 80 %** ;
+- il tombe dans les pièges (les éléments de `non_items`) dans **au plus 10 %** des cas ;
+- le bon responsable sur **au moins 90 %** des actions retrouvées ;
+- latence p95 par réunion **sous 15 s**.
+
+Ces seuils ont été fixés avant le premier passage.
+
+## Ce qu'on mesure
+
+- 20 réunions fictives d'un même projet industriel (un moule pour un client),
+  en français, dans `data/reunions/`. Les noms, entreprises et chiffres sont
+  inventés. Chaque transcription a un en-tête daté et des horodatages ; certains
+  intervenants utilisent des abréviations pour les entreprises, que le modèle
+  doit savoir relier au bon nom.
+- `data/reference_extraction.json` est la correction : 18 décisions, 41 actions,
+  6 changements de date officielle (`jalons`) et 11 pièges (`non_items`). Elle a
+  été écrite à la main à partir des transcriptions, **sans modèle**, et figée
+  avant tout appel à un modèle. Chaque entrée garde la ligne et la citation
+  exacte d'où elle vient, et `tests/test_meeting_minutes_bench.py` vérifie que
+  chaque citation est bien sur sa ligne.
+- Les pièges ressemblent à une décision ou à une action sans en être une : une
+  intention (« je pense qu'on partira là-dessus »), une échéance pour décider,
+  une date proposée puis refusée, une condition sans personne désignée.
+- Un rappel (`reminder_of`) est une action confiée plus tôt et redite : un
+  modèle peut légitimement la reprendre. Un report d'échéance indique l'action
+  qu'il remplace (`supersedes`).
+- Les éléments *principaux* et *mineurs* sont mesurés séparément.
+- **Séparation stricte.** Le prompt est ajusté sur 8 réunions de développement
+  (m02, m04, m06, m09, m12, m14, m16, m18). Le verdict vient des 12 autres, qu'on
+  ne lit pas pendant les réglages.
+
+## Comment on note
+
+Aucun modèle ne juge un autre modèle. Le modèle renvoie chaque élément avec sa
+réunion, son numéro de ligne et une citation recopiée de la transcription. Un
+élément correspond à la correction quand il pointe la même ligne (ou que sa
+citation recoupe celle de la référence) et qu'il est du même type. Le
+responsable et l'échéance sont notés sur les éléments retrouvés. On relève aussi
+les tokens, la latence et le coût par réunion.
+
+## Limites
+
+- Un seul projet, une seule langue, 20 réunions : un résultat dit comment un
+  modèle se comporte sur ce genre de réunion, pas sur celles d'un client donné.
+- La correction a été écrite par une seule personne.
+- Les réunions s'enchaînent (une réunion reprend parfois une action d'une
+  précédente), mais chacune est extraite seule : un changement de date n'est noté
+  que d'après ce que dit sa propre transcription.
