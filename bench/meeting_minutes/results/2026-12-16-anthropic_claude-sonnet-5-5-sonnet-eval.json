@@ -1,0 +1,1522 @@
+{
+ "model": "anthropic/claude-sonnet-5-5",
+ "prompt_version": "v3",
+ "split": "eval",
+ "repeats": 3,
+ "summary": {
+  "recall_principal": 0.84,
+  "recall_mineure": 0.7083,
+  "precision": 0.8696,
+  "trap_rate": 0.2,
+  "owner_accuracy": 1.0,
+  "due_accuracy": 1.0,
+  "jalon_recall": 1.0,
+  "jalon_spurious_per_call": 0.0833,
+  "invalid_json_rate": 0.0,
+  "duplicates": 0,
+  "median_latency_s": 4.67,
+  "p95_latency_s": 8.96,
+  "tokens_in_per_meeting": 1686,
+  "tokens_out_per_meeting": 683,
+  "cost_usd_per_meeting": 0.010205
+ },
+ "counts": {
+  "returned": 92,
+  "matched": 80,
+  "ref_total": 99,
+  "principal_total": 75,
+  "principal_found": 63,
+  "mineure_total": 24,
+  "mineure_found": 17,
+  "traps_total": 15,
+  "traps_hit": 3,
+  "owner_n": 68,
+  "owner_ok": 68,
+  "due_n": 39,
+  "due_ok": 39,
+  "jalon_total": 9,
+  "jalon_found": 9,
+  "jalon_spurious": 3,
+  "invalid_json": 0,
+  "calls": 36,
+  "duplicates": 0
+ },
+ "calls": [
+  {
+   "meeting": "m03",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 1.7,
+   "tokens_in": 1720,
+   "tokens_out": 143,
+   "cost_usd": 0.00487,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "Oui, je le livre au plus tard le 11 février.",
+      "label": "Livrer le comparatif complet des offres outilleurs pour le COPIL du 12",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-02-11"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m05",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 4.36,
+   "tokens_in": 1725,
+   "tokens_out": 569,
+   "cost_usd": 0.00914,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "Je prends l'action : plan PPAP et AMDEC pour le 14 mars.",
+      "label": "Produire le plan PPAP et l'AMDEC du carter",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-03-14"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m01",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 7.96,
+   "tokens_in": 1946,
+   "tokens_out": 1143,
+   "cost_usd": 0.015322,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "Je peux livrer le cahier des charges technique du moule d'ici le 24 janvier.",
+      "label": "Livrer le cahier des charges technique du moule",
+      "owners": [
+       "Samir Haddad"
+      ],
+      "due": "2025-01-24"
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "j'envoie les RFQ le même jour ou la veille.",
+      "label": "Envoyer les RFQ aux outilleurs (au plus tard le jour de livraison du cahier des charges)",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": "2025-01-24"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Mais je regarderai Chemvalor aussi pour comparer.",
+      "label": "Étudier Chemvalor comme fournisseur matière alternatif",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 18,
+      "quote": "COPIL le 22 janvier. Claire, tu animes.",
+      "label": "Animer le COPIL",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": "2025-01-22"
+     },
+     {
+      "kind": "action",
+      "line": 19,
+      "quote": "Je prépare un planning macro.",
+      "label": "Préparer un planning macro",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m07",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 6.33,
+   "tokens_in": 1647,
+   "tokens_out": 948,
+   "cost_usd": 0.012774,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 9,
+      "quote": "on passe à une répartition 70 % Polymérix, 30 % Chemvalor",
+      "label": "Passage à une répartition d'approvisionnement 70 % Polymérix / 30 % Chemvalor",
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 11,
+      "quote": "Je m'occupe de qualifier CVL : commande d'échantillons et essais avec Nadia.",
+      "label": "Qualifier Chemvalor (CVL) : commander les échantillons et faire les essais avec Nadia",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-04-11"
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je mets à disposition mon labo la semaine du 7.",
+      "label": "Mettre le labo à disposition pour les essais de qualification la semaine du 7 avril",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-04-07"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m08",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 5.53,
+   "tokens_in": 1810,
+   "tokens_out": 762,
+   "cost_usd": 0.01124,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 16,
+      "quote": "D'accord, audit de suivi d'ici le 15 avril.",
+      "label": "Réaliser un audit de suivi chez TPL",
+      "owners": [
+       "Samir Haddad"
+      ],
+      "due": "2025-04-15"
+     },
+     {
+      "kind": "action",
+      "line": 18,
+      "quote": "Je tiendrai le 11.",
+      "label": "Terminer la qualification de Chemvalor pour le 11 avril",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-04-11"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-06-02",
+      "line": 14,
+      "quote": "Le T1 était au 28 avril, puis 12 mai, maintenant 2 juin."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m10",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 3.11,
+   "tokens_in": 1766,
+   "tokens_out": 479,
+   "cost_usd": 0.008322,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 10,
+      "quote": "Décision : on écarte Techniplast.",
+      "label": "Écarter Techniplast comme outilleur",
+      "due": null
+     },
+     {
+      "kind": "decision",
+      "line": 11,
+      "quote": "On retient Moulex.",
+      "label": "Retenir Moulex comme outilleur",
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Entendu, signature lundi 5 mai.",
+      "label": "Signer la commande Moulex",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-05-05"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Je m'occupe d'annoncer à TPL qu'on arrête. Je leur écrirai officiellement avant le 7 mai.",
+      "label": "Annoncer officiellement à TPL l'arrêt de la collaboration",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": "2025-05-07"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-07-28",
+      "line": 15,
+      "quote": "Donc on passe du 2 juin au 28 juillet. C'est le troisième glissement."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m13",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 3.76,
+   "tokens_in": 1480,
+   "tokens_out": 426,
+   "cost_usd": 0.007220000000000001,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 10,
+      "quote": "Je le finalise d'ici le 18 juin.",
+      "label": "Finaliser le dossier de passation",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-06-18"
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "Je poserai la question à Valtrans.",
+      "label": "Demander à Valtrans le niveau PPAP exigé",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m11",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 7.65,
+   "tokens_in": 1546,
+   "tokens_out": 1085,
+   "cost_usd": 0.013942,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 7,
+      "quote": "Je mets à jour le budget outillage : 189 000 au lieu de 168 000.",
+      "label": "Mettre à jour le budget outillage (189 000 € au lieu de 168 000 €)",
+      "owners": [
+       "Élodie Fabre"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 9,
+      "quote": "Merci Marc, je l'ajoute au dossier.",
+      "label": "Ajouter la lettre de fin de collaboration Techniplast au dossier",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je lance la procédure de récupération avec le service juridique. Je monte le dossier d'ici le 30 mai.",
+      "label": "Lancer la procédure de récupération de l'acompte avec le juridique et monter le dossier",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-05-30"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m15",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 5.73,
+   "tokens_in": 1544,
+   "tokens_out": 749,
+   "cost_usd": 0.010578,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 10,
+      "quote": "Je l'accepte.",
+      "label": "Acceptation du glissement du T1 du 28 juillet au 11 août",
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je porte la question au CODIR.",
+      "label": "Porter au CODIR la question du SOP du 1er septembre",
+      "owners": [
+       "Hugo Lemaire"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 13,
+      "quote": "Je prépare un scénario de planning pour ce CODIR.",
+      "label": "Préparer un scénario de planning pour le CODIR",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-08-11",
+      "line": 8,
+      "quote": "le T1 passe du 28 juillet au 11 août."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m17",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 4.13,
+   "tokens_in": 1526,
+   "tokens_out": 621,
+   "cost_usd": 0.009262,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 11,
+      "quote": "Je prépare le dossier PPAP niveau 3 pour le 25 juillet, hors études sur pièces du moule.",
+      "label": "Préparer le dossier PPAP niveau 3 (hors études sur pièces du moule)",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     },
+     {
+      "kind": "action",
+      "line": 13,
+      "quote": "Je prépare les plans de mesure en attendant.",
+      "label": "Préparer les plans de mesure pour les études de capabilité",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m19",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 4.11,
+   "tokens_in": 1851,
+   "tokens_out": 597,
+   "cost_usd": 0.009672,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Karim, le dossier PPAP niveau 3 pour le 25 juillet",
+      "label": "Préparer le dossier PPAP niveau 3",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "moi, la replanification du SOP avec Valtrans avant le 27 juin",
+      "label": "Replanifier le SOP avec Valtrans",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": "2025-06-27"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m20",
+   "repeat": 0,
+   "error": null,
+   "latency_s": 7.17,
+   "tokens_in": 1673,
+   "tokens_out": 996,
+   "cost_usd": 0.013306,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "C'est d'accord, on vous enverra un point chaque semaine.",
+      "label": "Envoyer à Valtrans un point hebdomadaire jusqu'au T1",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "Sur le PPAP niveau 3, je prépare le dossier pour le 25 juillet",
+      "label": "Préparer le dossier PPAP niveau 3 (hors études sur pièces du moule)",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "SOP",
+      "date": "2025-10-06",
+      "line": 13,
+      "quote": "Le SOP au 6 octobre est acceptable, à condition que le T1 tienne au 11 août."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m03",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 1.56,
+   "tokens_in": 1720,
+   "tokens_out": 143,
+   "cost_usd": 0.00487,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "Oui, je le livre au plus tard le 11 février.",
+      "label": "Livrer le comparatif complet des offres outilleurs pour le COPIL du 12",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-02-11"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m05",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 4.0,
+   "tokens_in": 1725,
+   "tokens_out": 453,
+   "cost_usd": 0.007980000000000001,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "Je prends l'action : plan PPAP et AMDEC pour le 14 mars.",
+      "label": "Produire le plan PPAP et l'AMDEC",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-03-14"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m01",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 10.46,
+   "tokens_in": 1946,
+   "tokens_out": 1458,
+   "cost_usd": 0.018472000000000002,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "Je peux livrer le cahier des charges technique du moule d'ici le 24 janvier.",
+      "label": "Livrer le cahier des charges technique du moule",
+      "owners": [
+       "Samir Haddad"
+      ],
+      "due": "2025-01-24"
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "j'envoie les RFQ le même jour ou la veille.",
+      "label": "Envoyer les RFQ aux outilleurs",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": "2025-01-24"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Mais je regarderai Chemvalor aussi pour comparer.",
+      "label": "Étudier Chemvalor comme fournisseur matière alternatif",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 18,
+      "quote": "COPIL le 22 janvier. Claire, tu animes.",
+      "label": "Animer le COPIL du 22 janvier",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": "2025-01-22"
+     },
+     {
+      "kind": "action",
+      "line": 19,
+      "quote": "Je prépare un planning macro.",
+      "label": "Préparer un planning macro",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m07",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 6.02,
+   "tokens_in": 1647,
+   "tokens_out": 881,
+   "cost_usd": 0.012104,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 9,
+      "quote": "on passe à une répartition 70 % Polymérix, 30 % Chemvalor",
+      "label": "Passer à une répartition d'approvisionnement 70 % Polymérix / 30 % Chemvalor",
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 11,
+      "quote": "Je m'occupe de qualifier CVL : commande d'échantillons et essais avec Nadia. Je vise le 11 avril.",
+      "label": "Qualifier Chemvalor (commande d'échantillons et essais avec Nadia)",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-04-11"
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je mets à disposition mon labo la semaine du 7.",
+      "label": "Mettre le labo à disposition pour les essais de qualification",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-04-07"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m08",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 5.65,
+   "tokens_in": 1810,
+   "tokens_out": 775,
+   "cost_usd": 0.011370000000000002,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 16,
+      "quote": "D'accord, audit de suivi d'ici le 15 avril.",
+      "label": "Réaliser un audit de suivi chez TPL",
+      "owners": [
+       "Samir Haddad"
+      ],
+      "due": "2025-04-15"
+     },
+     {
+      "kind": "action",
+      "line": 18,
+      "quote": "Je tiendrai le 11.",
+      "label": "Terminer la qualification de Chemvalor pour le 11 avril",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-04-11"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-06-02",
+      "line": 14,
+      "quote": "C'est un deuxième glissement. Le T1 était au 28 avril, puis 12 mai, maintenant 2 juin."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m10",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 2.56,
+   "tokens_in": 1766,
+   "tokens_out": 397,
+   "cost_usd": 0.007502,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 10,
+      "quote": "Décision : on écarte Techniplast.",
+      "label": "Écarter Techniplast (Techni-Plast) comme outilleur",
+      "owners": null,
+      "due": null
+     },
+     {
+      "kind": "decision",
+      "line": 11,
+      "quote": "On retient Moulex.",
+      "label": "Retenir Moulex comme nouvel outilleur",
+      "owners": null,
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 11,
+      "quote": "Julien, tu signes la commande le 5 mai.",
+      "label": "Signer la commande Moulex",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-05-05"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Je m'occupe d'annoncer à TPL qu'on arrête. Je leur écrirai officiellement avant le 7 mai.",
+      "label": "Annoncer officiellement à TPL l'arrêt de la collaboration",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": "2025-05-07"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-07-28",
+      "line": 15,
+      "quote": "Donc on passe du 2 juin au 28 juillet. C'est le troisième glissement."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m13",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 2.35,
+   "tokens_in": 1480,
+   "tokens_out": 218,
+   "cost_usd": 0.0051400000000000005,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 10,
+      "quote": "Je le finalise d'ici le 18 juin.",
+      "label": "Finaliser le dossier de passation complet",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-06-18"
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "Je poserai la question à Valtrans.",
+      "label": "Demander à Valtrans le niveau PPAP exigé",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m11",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 7.09,
+   "tokens_in": 1546,
+   "tokens_out": 1064,
+   "cost_usd": 0.013732,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 7,
+      "quote": "Je mets à jour le budget outillage : 189 000 au lieu de 168 000.",
+      "label": "Mettre à jour le budget outillage (189 000 € au lieu de 168 000 €)",
+      "owners": [
+       "Élodie Fabre"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 9,
+      "quote": "Merci Marc, je l'ajoute au dossier.",
+      "label": "Ajouter la lettre de fin de collaboration au dossier",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je lance la procédure de récupération avec le service juridique. Je monte le dossier d'ici le 30 mai.",
+      "label": "Lancer la procédure de récupération de l'acompte avec le juridique et monter le dossier",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-05-30"
+     },
+     {
+      "kind": "action",
+      "line": 13,
+      "quote": "Je garde la ligne en créance dans le suivi budgétaire en attendant.",
+      "label": "Maintenir l'acompte en créance dans le suivi budgétaire",
+      "owners": [
+       "Élodie Fabre"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m15",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 4.88,
+   "tokens_in": 1544,
+   "tokens_out": 656,
+   "cost_usd": 0.009648,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 10,
+      "quote": "Je l'accepte.",
+      "label": "Accepter le glissement du T1 au 11 août 2025",
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je porte la question au CODIR.",
+      "label": "Porter au CODIR la question du SOP du 1er septembre",
+      "owners": [
+       "Hugo Lemaire"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 13,
+      "quote": "Je prépare un scénario de planning pour ce CODIR.",
+      "label": "Préparer un scénario de planning pour le CODIR",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-08-11",
+      "line": 8,
+      "quote": "le T1 passe du 28 juillet au 11 août"
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m19",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 1.59,
+   "tokens_in": 1851,
+   "tokens_out": 195,
+   "cost_usd": 0.005652,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Karim, le dossier PPAP niveau 3 pour le 25 juillet",
+      "label": "Préparer le dossier PPAP niveau 3",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "moi, la replanification du SOP avec Valtrans avant le 27 juin",
+      "label": "Replanifier le SOP avec Valtrans",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": "2025-06-27"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m17",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 4.12,
+   "tokens_in": 1526,
+   "tokens_out": 553,
+   "cost_usd": 0.008582,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 11,
+      "quote": "Je prépare le dossier PPAP niveau 3 pour le 25 juillet, hors études sur pièces du moule.",
+      "label": "Préparer le dossier PPAP niveau 3 (hors études sur pièces du moule)",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     },
+     {
+      "kind": "action",
+      "line": 13,
+      "quote": "Je prépare les plans de mesure en attendant.",
+      "label": "Préparer les plans de mesure pour les études de capabilité",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m20",
+   "repeat": 1,
+   "error": null,
+   "latency_s": 7.88,
+   "tokens_in": 1673,
+   "tokens_out": 973,
+   "cost_usd": 0.013076,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "C'est d'accord, on vous enverra un point chaque semaine.",
+      "label": "Envoyer un point hebdomadaire au client jusqu'au T1",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "Sur le PPAP niveau 3, je prépare le dossier pour le 25 juillet, hors études sur pièces du moule, qui viendront après le T1.",
+      "label": "Préparer le dossier PPAP niveau 3 (hors études sur pièces du moule)",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "SOP",
+      "date": "2025-10-06",
+      "line": 13,
+      "quote": "Le SOP au 6 octobre est acceptable, à condition que le T1 tienne au 11 août."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m03",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 1.17,
+   "tokens_in": 1720,
+   "tokens_out": 110,
+   "cost_usd": 0.00454,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "Oui, je le livre au plus tard le 11 février.",
+      "label": "Livrer le comparatif complet des offres outilleurs pour le COPIL du 12",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-02-11"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m01",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 8.96,
+   "tokens_in": 1946,
+   "tokens_out": 1280,
+   "cost_usd": 0.016692,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "Je peux livrer le cahier des charges technique du moule d'ici le 24 janvier.",
+      "label": "Livrer le cahier des charges technique du moule",
+      "owners": [
+       "Samir Haddad"
+      ],
+      "due": "2025-01-24"
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "j'envoie les RFQ le même jour ou la veille.",
+      "label": "Envoyer les RFQ aux outilleurs",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": "2025-01-24"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Mais je regarderai Chemvalor aussi pour comparer.",
+      "label": "Étudier Chemvalor comme fournisseur de matière pour comparaison",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 18,
+      "quote": "Prochain rendez-vous : COPIL le 22 janvier. Claire, tu animes.",
+      "label": "Animer le COPIL",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": "2025-01-22"
+     },
+     {
+      "kind": "action",
+      "line": 19,
+      "quote": "Je prépare un planning macro.",
+      "label": "Préparer un planning macro",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m05",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 4.47,
+   "tokens_in": 1725,
+   "tokens_out": 585,
+   "cost_usd": 0.0093,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "Je prends l'action : plan PPAP et AMDEC pour le 14 mars.",
+      "label": "Produire le plan PPAP et l'AMDEC",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-03-14"
+     },
+     {
+      "kind": "action",
+      "line": 16,
+      "quote": "Je mets l'échéance dans le suivi.",
+      "label": "Reporter l'échéance du plan PPAP et de l'AMDEC dans le suivi",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m07",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 6.24,
+   "tokens_in": 1647,
+   "tokens_out": 917,
+   "cost_usd": 0.012464000000000001,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 9,
+      "quote": "on passe à une répartition 70 % Polymérix, 30 % Chemvalor",
+      "label": "Passer à une répartition d'approvisionnement 70 % Polymérix / 30 % Chemvalor",
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 11,
+      "quote": "Je m'occupe de qualifier CVL : commande d'échantillons et essais avec Nadia. Je vise le 11 avril.",
+      "label": "Qualifier Chemvalor (commande d'échantillons et essais avec Nadia)",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-04-11"
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je mets à disposition mon labo la semaine du 7.",
+      "label": "Mettre le labo à disposition pour les essais de qualification",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-04-07"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m10",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 2.45,
+   "tokens_in": 1766,
+   "tokens_out": 388,
+   "cost_usd": 0.007412,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 10,
+      "quote": "Décision : on écarte Techniplast.",
+      "label": "Écarter Techniplast (Techni-Plast) comme outilleur",
+      "owners": null,
+      "due": null
+     },
+     {
+      "kind": "decision",
+      "line": 11,
+      "quote": "On retient Moulex.",
+      "label": "Retenir Moulex comme outilleur",
+      "owners": null,
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Entendu, signature lundi 5 mai.",
+      "label": "Signer la commande Moulex",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-05-05"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Je m'occupe d'annoncer à TPL qu'on arrête. Je leur écrirai officiellement avant le 7 mai.",
+      "label": "Notifier officiellement Techni-Plast de l'arrêt",
+      "owners": [
+       "Marc Delattre"
+      ],
+      "due": "2025-05-07"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-07-28",
+      "line": 15,
+      "quote": "Donc on passe du 2 juin au 28 juillet. C'est le troisième glissement."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m08",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 5.91,
+   "tokens_in": 1810,
+   "tokens_out": 806,
+   "cost_usd": 0.011680000000000001,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 16,
+      "quote": "D'accord, audit de suivi d'ici le 15 avril.",
+      "label": "Réaliser l'audit de suivi chez TPL",
+      "owners": [
+       "Samir Haddad"
+      ],
+      "due": "2025-04-15"
+     },
+     {
+      "kind": "action",
+      "line": 18,
+      "quote": "Je tiendrai le 11.",
+      "label": "Finaliser la qualification de Chemvalor pour le 11 avril",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-04-11"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-06-02",
+      "line": 14,
+      "quote": "Le T1 était au 28 avril, puis 12 mai, maintenant 2 juin."
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m13",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 3.93,
+   "tokens_in": 1480,
+   "tokens_out": 457,
+   "cost_usd": 0.00753,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 10,
+      "quote": "Je le finalise d'ici le 18 juin.",
+      "label": "Finaliser le dossier de passation",
+      "owners": [
+       "Nadia Perrin"
+      ],
+      "due": "2025-06-18"
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "Je poserai la question à Valtrans.",
+      "label": "Demander à Valtrans le niveau PPAP exigé",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m11",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 5.24,
+   "tokens_in": 1546,
+   "tokens_out": 827,
+   "cost_usd": 0.011362,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 7,
+      "quote": "Je mets à jour le budget outillage : 189 000 au lieu de 168 000.",
+      "label": "Mettre à jour le budget outillage (189 000 € au lieu de 168 000 €)",
+      "owners": [
+       "Élodie Fabre"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 9,
+      "quote": "Merci Marc, je l'ajoute au dossier.",
+      "label": "Ajouter la lettre de fin de collaboration au dossier Techniplast",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je lance la procédure de récupération avec le service juridique. Je monte le dossier d'ici le 30 mai.",
+      "label": "Lancer la procédure de récupération de l'acompte avec le juridique et monter le dossier",
+      "owners": [
+       "Julien Roche"
+      ],
+      "due": "2025-05-30"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m17",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 3.83,
+   "tokens_in": 1526,
+   "tokens_out": 573,
+   "cost_usd": 0.008782000000000002,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 11,
+      "quote": "Je prépare le dossier PPAP niveau 3 pour le 25 juillet, hors études sur pièces du moule.",
+      "label": "Préparer le dossier PPAP niveau 3 (hors études sur pièces du moule)",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     },
+     {
+      "kind": "action",
+      "line": 13,
+      "quote": "Je prépare les plans de mesure en attendant.",
+      "label": "Préparer les plans de mesure pour les études de capabilité",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m15",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 5.56,
+   "tokens_in": 1544,
+   "tokens_out": 793,
+   "cost_usd": 0.011018000000000002,
+   "output": {
+    "items": [
+     {
+      "kind": "decision",
+      "line": 10,
+      "quote": "Je l'accepte.",
+      "label": "Accepter le glissement du T1 au 11 août",
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 12,
+      "quote": "Je porte la question au CODIR.",
+      "label": "Porter au CODIR la question du SOP du 1er septembre, qui n'est plus réaliste",
+      "owners": [
+       "Hugo Lemaire"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 13,
+      "quote": "Je prépare un scénario de planning pour ce CODIR.",
+      "label": "Préparer un scénario de planning pour le CODIR",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     }
+    ],
+    "jalons": [
+     {
+      "label": "T1",
+      "date": "2025-08-11",
+      "line": 8,
+      "quote": "le T1 passe du 28 juillet au 11 août"
+     }
+    ]
+   }
+  },
+  {
+   "meeting": "m19",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 3.35,
+   "tokens_in": 1851,
+   "tokens_out": 487,
+   "cost_usd": 0.008572,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "Karim, le dossier PPAP niveau 3 pour le 25 juillet",
+      "label": "Préparer le dossier PPAP niveau 3",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     },
+     {
+      "kind": "action",
+      "line": 17,
+      "quote": "moi, la replanification du SOP avec Valtrans avant le 27 juin",
+      "label": "Replanifier le SOP avec Valtrans",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": "2025-06-27"
+     }
+    ],
+    "jalons": []
+   }
+  },
+  {
+   "meeting": "m20",
+   "repeat": 2,
+   "error": null,
+   "latency_s": 8.46,
+   "tokens_in": 1673,
+   "tokens_out": 1089,
+   "cost_usd": 0.014236,
+   "output": {
+    "items": [
+     {
+      "kind": "action",
+      "line": 14,
+      "quote": "C'est d'accord, on vous enverra un point chaque semaine.",
+      "label": "Envoyer un point hebdomadaire à Valtrans jusqu'au T1",
+      "owners": [
+       "Claire Aubry"
+      ],
+      "due": null
+     },
+     {
+      "kind": "action",
+      "line": 15,
+      "quote": "je prépare le dossier pour le 25 juillet",
+      "label": "Préparer le dossier PPAP niveau 3 (hors études sur pièces du moule)",
+      "owners": [
+       "Karim Benali"
+      ],
+      "due": "2025-07-25"
+     }
+    ],
+    "jalons": [
+     {
+      "label": "SOP",
+      "date": "2025-10-06",
+      "line": 13,
+      "quote": "Le SOP au 6 octobre est acceptable, à condition que le T1 tienne au 11 août."
+     }
+    ]
+   }
+  }
+ ]
+}

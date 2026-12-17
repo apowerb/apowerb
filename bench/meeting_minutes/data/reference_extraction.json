@@ -1,0 +1,1165 @@
+{
+ "version": 2,
+ "definitions": {
+  "decision": "Choix ferme pris (ou validé) en réunion par quelqu'un qui a autorité pour le faire. Un ordre qui désigne un responsable est classé en action, pas en décision.",
+  "action": "Engagement d'une personne nommée à faire quelque chose, annoncé ou confié en réunion. Échéance facultative.",
+  "principale": "Action ou décision qui compte pour le projet.",
+  "mineure": "Détail de suivi ; à mesurer à part.",
+  "due": "Actions : échéance explicite (jour donné ou résolu dans la réunion), format AAAA-MM-JJ ; null sinon.",
+  "due_hint": "Actions : échéance floue ou relative, en texte libre, quand due vaut null.",
+  "effective_date": "Décisions : date d'entrée en vigueur, quand il y en a une ; null sinon.",
+  "decided_by": "Décisions : personnes qui décident (liste) ; null si le transcript ne l'attribue pas.",
+  "reminder_of": "Actions : id de l'action déjà confiée dans une réunion antérieure et redite ici.",
+  "supersedes": "Actions : id de l'action dont celle-ci reporte l'échéance.",
+  "lines": "Lignes acceptées pour une action donnée sous forme d'ordre : l'ordre d'un autre et la réponse de la personne en charge à la ligne suivante."
+ },
+ "items": [
+  {
+   "id": "A01",
+   "meeting": "m01",
+   "kind": "action",
+   "label": "Livrer le cahier des charges technique du moule",
+   "importance": "principale",
+   "owners": [
+    "Samir Haddad"
+   ],
+   "due": "2025-01-24",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 14,
+   "quote": "livrer le cahier des charges technique du moule d'ici le 24 janvier",
+   "note": ""
+  },
+  {
+   "id": "A02",
+   "meeting": "m01",
+   "kind": "action",
+   "label": "Envoyer les RFQ aux outilleurs",
+   "importance": "principale",
+   "owners": [
+    "Marc Delattre"
+   ],
+   "due": null,
+   "due_hint": "le même jour que A01 (24/01) ou la veille",
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 15,
+   "quote": "j'envoie les RFQ le même jour ou la veille",
+   "note": ""
+  },
+  {
+   "id": "A03",
+   "meeting": "m01",
+   "kind": "action",
+   "label": "Préparer un planning macro",
+   "importance": "mineure",
+   "owners": [
+    "Claire Aubry"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 19,
+   "quote": "Je prépare un planning macro",
+   "note": ""
+  },
+  {
+   "id": "D01",
+   "meeting": "m02",
+   "kind": "decision",
+   "label": "Consulter trois outilleurs : Techniplast, Moulex, Bertin",
+   "importance": "principale",
+   "decided_by": null,
+   "effective_date": null,
+   "line": 7,
+   "quote": "Trois outilleurs retenus pour la RFQ",
+   "note": ""
+  },
+  {
+   "id": "D02",
+   "meeting": "m02",
+   "kind": "decision",
+   "label": "Comparer les offres sur le prix et sur la capacité d'atelier",
+   "importance": "mineure",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 15,
+   "quote": "Les deux. Mais le délai pèse lourd.",
+   "note": ""
+  },
+  {
+   "id": "A04",
+   "meeting": "m02",
+   "kind": "action",
+   "label": "Finaliser le cahier des charges du moule",
+   "importance": "principale",
+   "owners": [
+    "Samir Haddad"
+   ],
+   "due": "2025-01-24",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 10,
+   "quote": "Je le finalise avant vendredi",
+   "note": "vendredi = 24 janvier (Claire le précise)"
+  },
+  {
+   "id": "A05",
+   "meeting": "m02",
+   "kind": "action",
+   "label": "Envoyer les RFQ aux outilleurs",
+   "importance": "principale",
+   "owners": [
+    "Marc Delattre"
+   ],
+   "due": null,
+   "due_hint": "juste après la livraison du cahier des charges (A01)",
+   "reminder_of": "A02",
+   "supersedes": null,
+   "line": 12,
+   "quote": "j'enverrai les RFQ juste après",
+   "note": ""
+  },
+  {
+   "id": "A06",
+   "meeting": "m02",
+   "kind": "action",
+   "label": "Ajouter un critère de capacité dans la grille de comparaison",
+   "importance": "mineure",
+   "owners": [
+    "Marc Delattre"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 16,
+   "lines": [
+    15,
+    16
+   ],
+   "quote": "Noté, je l'ajoute.",
+   "note": ""
+  },
+  {
+   "id": "A07",
+   "meeting": "m03",
+   "kind": "action",
+   "label": "Consolider le comparatif complet des offres outilleurs",
+   "importance": "principale",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": "2025-02-11",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 14,
+   "lines": [
+    13,
+    14
+   ],
+   "quote": "je le livre au plus tard le 11 février",
+   "note": ""
+  },
+  {
+   "id": "D03",
+   "meeting": "m04",
+   "kind": "decision",
+   "label": "Retenir Techniplast comme outilleur",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 12,
+   "quote": "Décision : on retient Techniplast",
+   "note": ""
+  },
+  {
+   "id": "D04",
+   "meeting": "m04",
+   "kind": "decision",
+   "label": "Garder Moulex en solution de repli",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 12,
+   "quote": "Moulex reste en solution de repli",
+   "note": ""
+  },
+  {
+   "id": "D05",
+   "meeting": "m04",
+   "kind": "decision",
+   "label": "Écarter Bertin (trop cher, 205 000 €)",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 10,
+   "quote": "Bertin, on oublie",
+   "note": ""
+  },
+  {
+   "id": "A08",
+   "meeting": "m04",
+   "kind": "action",
+   "label": "Signer la commande Techniplast",
+   "importance": "principale",
+   "owners": [
+    "Marc Delattre"
+   ],
+   "due": "2025-02-17",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 16,
+   "lines": [
+    16,
+    17
+   ],
+   "quote": "Marc, tu signes le 17",
+   "note": ""
+  },
+  {
+   "id": "A09",
+   "meeting": "m04",
+   "kind": "action",
+   "label": "Reporter la date du T1 (28 avril) dans le planning",
+   "importance": "mineure",
+   "owners": [
+    "Samir Haddad"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 15,
+   "quote": "Je mets cette date dans le planning",
+   "note": ""
+  },
+  {
+   "id": "A10",
+   "meeting": "m04",
+   "kind": "action",
+   "label": "Réserver l'acompte dans la trésorerie",
+   "importance": "mineure",
+   "owners": [
+    "Élodie Fabre"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 18,
+   "quote": "Je réserve l'acompte dans la trésorerie",
+   "note": ""
+  },
+  {
+   "id": "D06",
+   "meeting": "m05",
+   "kind": "decision",
+   "label": "Choisir Polymérix seul comme fournisseur de matière",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire",
+    "Marc Delattre"
+   ],
+   "effective_date": null,
+   "line": 9,
+   "quote": "On part sur Polymérix seul",
+   "note": "prise la semaine précédente, rapportée par Claire"
+  },
+  {
+   "id": "D07",
+   "meeting": "m05",
+   "kind": "decision",
+   "label": "Écarter Chemvalor pour l'instant (pas de seconde source)",
+   "importance": "principale",
+   "decided_by": null,
+   "effective_date": null,
+   "line": 12,
+   "quote": "Écarté pour l'instant",
+   "note": ""
+  },
+  {
+   "id": "A11",
+   "meeting": "m05",
+   "kind": "action",
+   "label": "Livrer le plan PPAP et l'AMDEC",
+   "importance": "principale",
+   "owners": [
+    "Nadia Perrin"
+   ],
+   "due": "2025-03-14",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 15,
+   "quote": "plan PPAP et AMDEC pour le 14 mars",
+   "note": "l'AMDEC est construite avec Samir"
+  },
+  {
+   "id": "A12",
+   "meeting": "m05",
+   "kind": "action",
+   "label": "Mettre l'échéance PPAP/AMDEC dans le suivi",
+   "importance": "mineure",
+   "owners": [
+    "Claire Aubry"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 16,
+   "quote": "Je mets l'échéance dans le suivi",
+   "note": ""
+  },
+  {
+   "id": "A13",
+   "meeting": "m06",
+   "kind": "action",
+   "label": "Informer Valtrans du glissement du T1",
+   "importance": "principale",
+   "owners": [
+    "Claire Aubry"
+   ],
+   "due": "2025-03-14",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 12,
+   "quote": "Je préviens Valtrans de ce décalage",
+   "note": ""
+  },
+  {
+   "id": "A14",
+   "meeting": "m06",
+   "kind": "action",
+   "label": "Livrer le plan PPAP et l'AMDEC (report accepté)",
+   "importance": "principale",
+   "owners": [
+    "Nadia Perrin"
+   ],
+   "due": "2025-03-18",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": "A11",
+   "line": 15,
+   "quote": "Je le livre le 18",
+   "note": "report de l'échéance du 14 mars, accepté par Hugo"
+  },
+  {
+   "id": "A15",
+   "meeting": "m06",
+   "kind": "action",
+   "label": "Auditer l'usine Techniplast",
+   "importance": "principale",
+   "owners": [
+    "Samir Haddad",
+    "Nadia Perrin"
+   ],
+   "due": "2025-03-27",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 18,
+   "lines": [
+    18,
+    19
+   ],
+   "quote": "Je veux un audit sur place",
+   "note": "ordre de Hugo ; date confirmée par Samir (« D'accord pour le 27 »)"
+  },
+  {
+   "id": "D08",
+   "meeting": "m07",
+   "kind": "decision",
+   "label": "Passer à une répartition matière 70 % Polymérix / 30 % Chemvalor",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 9,
+   "quote": "on passe à une répartition 70 % Polymérix, 30 % Chemvalor",
+   "note": "accord par mail, rapporté par Claire"
+  },
+  {
+   "id": "A16",
+   "meeting": "m07",
+   "kind": "action",
+   "label": "Qualifier Chemvalor (échantillons et essais avec Nadia)",
+   "importance": "principale",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": "2025-04-11",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 11,
+   "quote": "Je m'occupe de qualifier CVL",
+   "note": "l'échéance du 11 avril est dite deux phrases plus loin (« Je vise le 11 avril »)"
+  },
+  {
+   "id": "A17",
+   "meeting": "m07",
+   "kind": "action",
+   "label": "Mettre le laboratoire à disposition pour les essais (semaine du 7 avril)",
+   "importance": "mineure",
+   "owners": [
+    "Nadia Perrin"
+   ],
+   "due": null,
+   "due_hint": "la semaine du 7 avril",
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 12,
+   "quote": "Je mets à disposition mon labo la semaine du 7",
+   "note": ""
+  },
+  {
+   "id": "D09",
+   "meeting": "m08",
+   "kind": "decision",
+   "label": "Marc devient directeur supply chain et Julien responsable des achats (au 1er avril)",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": "2025-04-01",
+   "line": 6,
+   "quote": "à compter du 1er avril, Marc devient directeur supply chain",
+   "note": ""
+  },
+  {
+   "id": "A18",
+   "meeting": "m08",
+   "kind": "action",
+   "label": "Réaliser un audit de suivi chez Techniplast",
+   "importance": "principale",
+   "owners": [
+    "Samir Haddad"
+   ],
+   "due": "2025-04-15",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 16,
+   "lines": [
+    15,
+    16
+   ],
+   "quote": "audit de suivi d'ici le 15 avril",
+   "note": ""
+  },
+  {
+   "id": "D10",
+   "meeting": "m09",
+   "kind": "decision",
+   "label": "Refuser le T1 du 23 juin proposé par Techniplast (la date officielle reste le 2 juin)",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 10,
+   "quote": "Je n'accepte pas le 23 juin",
+   "note": ""
+  },
+  {
+   "id": "A19",
+   "meeting": "m09",
+   "kind": "action",
+   "label": "Obtenir de Moulex une offre actualisée (prix et délai fermes)",
+   "importance": "principale",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": "2025-04-23",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 12,
+   "lines": [
+    12,
+    13
+   ],
+   "quote": "relance Moulex : je veux une offre actualisée",
+   "note": "échéance dite plus loin (« une réponse avant le 23 avril »)"
+  },
+  {
+   "id": "A20",
+   "meeting": "m09",
+   "kind": "action",
+   "label": "Vérifier l'existence d'une clause de pénalités dans le contrat Techniplast",
+   "importance": "mineure",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 15,
+   "quote": "Je regarde avec lui",
+   "note": "avec Marc"
+  },
+  {
+   "id": "D11",
+   "meeting": "m10",
+   "kind": "decision",
+   "label": "Écarter Techniplast",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 10,
+   "quote": "Décision : on écarte Techniplast",
+   "note": ""
+  },
+  {
+   "id": "D12",
+   "meeting": "m10",
+   "kind": "decision",
+   "label": "Retenir Moulex",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 11,
+   "quote": "On retient Moulex",
+   "note": ""
+  },
+  {
+   "id": "A21",
+   "meeting": "m10",
+   "kind": "action",
+   "label": "Signer la commande Moulex",
+   "importance": "principale",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": "2025-05-05",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 11,
+   "lines": [
+    11,
+    12
+   ],
+   "quote": "Julien, tu signes la commande le 5 mai",
+   "note": ""
+  },
+  {
+   "id": "A22",
+   "meeting": "m10",
+   "kind": "action",
+   "label": "Annoncer officiellement à Techniplast l'arrêt de la collaboration",
+   "importance": "principale",
+   "owners": [
+    "Marc Delattre"
+   ],
+   "due": "2025-05-07",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 17,
+   "quote": "Je leur écrirai officiellement avant le 7 mai",
+   "note": ""
+  },
+  {
+   "id": "A23",
+   "meeting": "m11",
+   "kind": "action",
+   "label": "Monter le dossier de récupération de l'acompte (avec le juridique)",
+   "importance": "principale",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": "2025-05-30",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 12,
+   "quote": "Je monte le dossier d'ici le 30 mai",
+   "note": ""
+  },
+  {
+   "id": "A24",
+   "meeting": "m11",
+   "kind": "action",
+   "label": "Mettre à jour le budget outillage (189 000 €)",
+   "importance": "mineure",
+   "owners": [
+    "Élodie Fabre"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 7,
+   "quote": "Je mets à jour le budget outillage",
+   "note": ""
+  },
+  {
+   "id": "A25",
+   "meeting": "m11",
+   "kind": "action",
+   "label": "Garder l'acompte en créance dans le suivi budgétaire",
+   "importance": "mineure",
+   "owners": [
+    "Élodie Fabre"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 13,
+   "quote": "Je garde la ligne en créance",
+   "note": ""
+  },
+  {
+   "id": "D13",
+   "meeting": "m12",
+   "kind": "decision",
+   "label": "Valider la conception du moule Moulex",
+   "importance": "mineure",
+   "decided_by": [
+    "Samir Haddad"
+   ],
+   "effective_date": null,
+   "line": 7,
+   "quote": "Conception validée",
+   "note": "annoncée par Samir"
+  },
+  {
+   "id": "A26",
+   "meeting": "m12",
+   "kind": "action",
+   "label": "Surveiller les délais des aciers d'outillage avec Moulex",
+   "importance": "mineure",
+   "owners": [
+    "Samir Haddad"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 12,
+   "quote": "Je vais surveiller ça avec Moulex",
+   "note": ""
+  },
+  {
+   "id": "A42",
+   "meeting": "m12",
+   "kind": "action",
+   "label": "Terminer le dossier de récupération de l'acompte avec le juridique (rappel)",
+   "importance": "principale",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": "2025-05-30",
+   "due_hint": null,
+   "reminder_of": "A23",
+   "supersedes": null,
+   "line": 14,
+   "quote": "Je le termine d'ici le 30 mai comme prévu",
+   "note": "rappel de m11"
+  },
+  {
+   "id": "D14",
+   "meeting": "m13",
+   "kind": "decision",
+   "label": "Préparer le PPAP au niveau 2 en attendant la réponse de Valtrans",
+   "importance": "mineure",
+   "decided_by": [
+    "Nadia Perrin"
+   ],
+   "effective_date": null,
+   "line": 12,
+   "quote": "je pars sur un niveau 2 en attendant",
+   "note": "décision provisoire"
+  },
+  {
+   "id": "A27",
+   "meeting": "m13",
+   "kind": "action",
+   "label": "Finaliser le dossier de passation qualité",
+   "importance": "principale",
+   "owners": [
+    "Nadia Perrin"
+   ],
+   "due": "2025-06-18",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 10,
+   "quote": "Je le finalise d'ici le 18 juin",
+   "note": ""
+  },
+  {
+   "id": "A28",
+   "meeting": "m13",
+   "kind": "action",
+   "label": "Demander à Valtrans le niveau de PPAP exigé",
+   "importance": "principale",
+   "owners": [
+    "Claire Aubry"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 15,
+   "quote": "Je poserai la question à Valtrans",
+   "note": ""
+  },
+  {
+   "id": "D15",
+   "meeting": "m14",
+   "kind": "decision",
+   "label": "Passer à une répartition matière 50 % Polymérix / 50 % Chemvalor",
+   "importance": "principale",
+   "decided_by": [
+    "Julien Roche",
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 7,
+   "quote": "on passe à 50 % Polymérix, 50 % Chemvalor",
+   "note": "validé la veille, rapporté par Julien"
+  },
+  {
+   "id": "A29",
+   "meeting": "m14",
+   "kind": "action",
+   "label": "Étudier un décalage de la maintenance de la presse 500 t et répondre",
+   "importance": "principale",
+   "owners": [
+    "Thomas Weber"
+   ],
+   "due": "2025-06-13",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 14,
+   "quote": "je vous donne ma réponse d'ici le 13 juin",
+   "note": ""
+  },
+  {
+   "id": "A30",
+   "meeting": "m14",
+   "kind": "action",
+   "label": "Surveiller les délais de livraison de Chemvalor",
+   "importance": "mineure",
+   "owners": [
+    "Julien Roche"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 9,
+   "quote": "Je surveille",
+   "note": ""
+  },
+  {
+   "id": "D16",
+   "meeting": "m15",
+   "kind": "decision",
+   "label": "Accepter le glissement du T1 au 11 août (cause extérieure)",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": null,
+   "line": 10,
+   "quote": "Je l'accepte",
+   "note": ""
+  },
+  {
+   "id": "A31",
+   "meeting": "m15",
+   "kind": "action",
+   "label": "Porter la question du SOP au CODIR",
+   "importance": "mineure",
+   "owners": [
+    "Hugo Lemaire"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 12,
+   "quote": "Je porte la question au CODIR",
+   "note": ""
+  },
+  {
+   "id": "A32",
+   "meeting": "m15",
+   "kind": "action",
+   "label": "Préparer un scénario de planning pour le CODIR",
+   "importance": "principale",
+   "owners": [
+    "Claire Aubry"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 13,
+   "quote": "Je prépare un scénario de planning pour ce CODIR",
+   "note": ""
+  },
+  {
+   "id": "A33",
+   "meeting": "m16",
+   "kind": "action",
+   "label": "Préparer un scénario budgétaire révisé, avec et sans récupération de l'acompte",
+   "importance": "principale",
+   "owners": [
+    "Élodie Fabre"
+   ],
+   "due": "2025-06-18",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 13,
+   "lines": [
+    12,
+    13
+   ],
+   "quote": "Je te le livre pour le 18 juin",
+   "note": ""
+  },
+  {
+   "id": "A34",
+   "meeting": "m17",
+   "kind": "action",
+   "label": "Préparer le dossier PPAP niveau 3 (hors études sur pièces du moule)",
+   "importance": "principale",
+   "owners": [
+    "Karim Benali"
+   ],
+   "due": "2025-07-25",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 11,
+   "quote": "Je prépare le dossier PPAP niveau 3 pour le 25 juillet",
+   "note": ""
+  },
+  {
+   "id": "A35",
+   "meeting": "m17",
+   "kind": "action",
+   "label": "Préparer les plans de mesure",
+   "importance": "mineure",
+   "owners": [
+    "Karim Benali"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 13,
+   "quote": "Je prépare les plans de mesure en attendant",
+   "note": ""
+  },
+  {
+   "id": "D17",
+   "meeting": "m18",
+   "kind": "decision",
+   "label": "Décaler le SOP du 1er septembre au 6 octobre 2025",
+   "importance": "principale",
+   "decided_by": [
+    "Hugo Lemaire"
+   ],
+   "effective_date": "2025-10-06",
+   "line": 10,
+   "quote": "Décision : le SOP est décalé du 1er septembre au 6 octobre 2025",
+   "note": ""
+  },
+  {
+   "id": "A36",
+   "meeting": "m18",
+   "kind": "action",
+   "label": "Informer Valtrans du nouveau SOP",
+   "importance": "principale",
+   "owners": [
+    "Claire Aubry"
+   ],
+   "due": "2025-06-27",
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 11,
+   "lines": [
+    11,
+    12
+   ],
+   "quote": "Claire, tu informes Valtrans avant le 27 juin",
+   "note": ""
+  },
+  {
+   "id": "A37",
+   "meeting": "m18",
+   "kind": "action",
+   "label": "Prévenir les équipes supply chain pour réajuster les commandes",
+   "importance": "mineure",
+   "owners": [
+    "Marc Delattre"
+   ],
+   "due": null,
+   "due_hint": null,
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 13,
+   "quote": "Je préviens aussi nos équipes supply chain",
+   "note": ""
+  },
+  {
+   "id": "A38",
+   "meeting": "m19",
+   "kind": "action",
+   "label": "Préparer le dossier PPAP niveau 3",
+   "importance": "principale",
+   "owners": [
+    "Karim Benali"
+   ],
+   "due": "2025-07-25",
+   "due_hint": null,
+   "reminder_of": "A34",
+   "supersedes": null,
+   "line": 17,
+   "quote": "Karim, le dossier PPAP niveau 3 pour le 25 juillet",
+   "note": ""
+  },
+  {
+   "id": "A39",
+   "meeting": "m19",
+   "kind": "action",
+   "label": "Replanifier le SOP avec Valtrans",
+   "importance": "principale",
+   "owners": [
+    "Claire Aubry"
+   ],
+   "due": "2025-06-27",
+   "due_hint": null,
+   "reminder_of": "A36",
+   "supersedes": null,
+   "line": 17,
+   "quote": "la replanification du SOP avec Valtrans avant le 27 juin",
+   "note": ""
+  },
+  {
+   "id": "D18",
+   "meeting": "m20",
+   "kind": "decision",
+   "label": "Valtrans accepte le SOP au 6 octobre, à condition que le T1 tienne au 11 août",
+   "importance": "principale",
+   "decided_by": [
+    "Anne-Laure Girard"
+   ],
+   "effective_date": "2025-10-06",
+   "line": 13,
+   "quote": "Le SOP au 6 octobre est acceptable",
+   "note": "décision du client, conditionnelle au T1 du 11 août"
+  },
+  {
+   "id": "A40",
+   "meeting": "m20",
+   "kind": "action",
+   "label": "Envoyer un point d'avancement hebdomadaire à Valtrans",
+   "importance": "principale",
+   "owners": [
+    "Claire Aubry"
+   ],
+   "due": null,
+   "due_hint": "chaque semaine, jusqu'au T1",
+   "reminder_of": null,
+   "supersedes": null,
+   "line": 14,
+   "quote": "on vous enverra un point chaque semaine",
+   "note": ""
+  },
+  {
+   "id": "A41",
+   "meeting": "m20",
+   "kind": "action",
+   "label": "Préparer le dossier PPAP niveau 3",
+   "importance": "principale",
+   "owners": [
+    "Karim Benali"
+   ],
+   "due": "2025-07-25",
+   "due_hint": null,
+   "reminder_of": "A34",
+   "supersedes": null,
+   "line": 15,
+   "quote": "je prépare le dossier pour le 25 juillet",
+   "note": ""
+  }
+ ],
+ "jalons": [
+  {
+   "id": "J01",
+   "meeting": "m04",
+   "label": "T1 du moule",
+   "date": "2025-04-28",
+   "previous": null,
+   "line": 14,
+   "quote": "le T1 tombe le 28 avril"
+  },
+  {
+   "id": "J02",
+   "meeting": "m06",
+   "label": "T1 du moule",
+   "date": "2025-05-12",
+   "previous": "2025-04-28",
+   "line": 7,
+   "quote": "Ils décalent le T1 : du 28 avril au 12 mai"
+  },
+  {
+   "id": "J03",
+   "meeting": "m08",
+   "label": "T1 du moule",
+   "date": "2025-06-02",
+   "previous": "2025-05-12",
+   "line": 13,
+   "quote": "Ils nous ont annoncé le 2 juin"
+  },
+  {
+   "id": "J04",
+   "meeting": "m10",
+   "label": "T1 du moule",
+   "date": "2025-07-28",
+   "previous": "2025-06-02",
+   "line": 14,
+   "quote": "Le 28 juillet."
+  },
+  {
+   "id": "J05",
+   "meeting": "m15",
+   "label": "T1 du moule",
+   "date": "2025-08-11",
+   "previous": "2025-07-28",
+   "line": 8,
+   "quote": "le T1 passe du 28 juillet au 11 août"
+  },
+  {
+   "id": "J06",
+   "meeting": "m18",
+   "label": "SOP",
+   "date": "2025-10-06",
+   "previous": "2025-09-01",
+   "line": 10,
+   "quote": "Décision : le SOP est décalé"
+  }
+ ],
+ "non_items": [
+  {
+   "id": "N01",
+   "meeting": "m01",
+   "label": "Polymérix comme fournisseur matière",
+   "line": 17,
+   "quote": "je pense qu'on partira là-dessus",
+   "why": "Intention exprimée avec « je pense » : pas une décision (la décision vient en m05)."
+  },
+  {
+   "id": "N02",
+   "meeting": "m02",
+   "label": "Décision outilleur d'ici mi-février",
+   "line": 13,
+   "quote": "Je veux une décision d'ici mi-février",
+   "why": "Échéance de décision, pas une décision."
+  },
+  {
+   "id": "N03",
+   "meeting": "m03",
+   "label": "Décision matière",
+   "line": 18,
+   "quote": "On tranchera la semaine du 24",
+   "why": "Annonce d'une décision future, pas une décision."
+  },
+  {
+   "id": "N04",
+   "meeting": "m09",
+   "label": "T1 du 23 juin proposé par Techniplast",
+   "line": 9,
+   "quote": "Eux ont proposé un autre T1 : le 23 juin",
+   "why": "Date proposée puis rejetée par Hugo : ne doit jamais devenir un jalon."
+  },
+  {
+   "id": "N05",
+   "meeting": "m10",
+   "label": "SOP du 1er septembre « gardé pour l'instant »",
+   "line": 16,
+   "quote": "On le garde pour l'instant",
+   "why": "Maintien provisoire, pas une décision ; la décision est en m18."
+  },
+  {
+   "id": "N06",
+   "meeting": "m12",
+   "label": "SOP « maintenu à ce stade »",
+   "line": 15,
+   "quote": "Le SOP du 1er septembre est maintenu à ce stade",
+   "why": "Maintien provisoire, pas une décision."
+  },
+  {
+   "id": "N07",
+   "meeting": "m12",
+   "label": "Figer l'indice C cette semaine",
+   "line": 10,
+   "quote": "à condition qu'on le fige cette semaine",
+   "why": "Condition posée par Moulex, sans responsable désigné."
+  },
+  {
+   "id": "N08",
+   "meeting": "m17",
+   "label": "Préparer la méthode de capabilité",
+   "line": 12,
+   "quote": "il faudra préparer la méthode avant",
+   "why": "Besoin exprimé par Samir, sans responsable ni échéance."
+  },
+  {
+   "id": "N09",
+   "meeting": "m18",
+   "label": "Revue des risques au COPIL du 24",
+   "line": 14,
+   "quote": "Je veux une revue des risques au COPIL du 24",
+   "why": "Demande de Hugo sans responsable désigné (réalisée en m19)."
+  },
+  {
+   "id": "N10",
+   "meeting": "m18",
+   "label": "Commander la matière début août",
+   "line": 8,
+   "quote": "si on commande début août",
+   "why": "Condition évoquée par Marc, pas un engagement."
+  },
+  {
+   "id": "N11",
+   "meeting": "m20",
+   "label": "Contact du collègue des achats Valtrans",
+   "line": 16,
+   "quote": "Mon collègue des achats vous contactera",
+   "why": "Action d'une personne externe non nommée."
+  }
+ ]
+}
