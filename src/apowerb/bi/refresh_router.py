@@ -18,7 +18,7 @@ from apowerb.bi.dependencies import get_dashboard_service
 from apowerb.configs.th2logger import setup_logging
 from apowerb.core.agent_main import fetch_agents, get_agent_by_id
 from apowerb.configs.settings import get_settings
-from apowerb.scheduler.mage import MageAPIClient, get_orchestrator
+from apowerb.scheduler.mage import MageAPIClient, get_orchestrator  # noqa: F401  (tests/test_bi_refresh.py patches it)
 from apowerb.scheduler.outage import outage_response
 from apowerb.scheduler.th2etl_client import OrchestratorUnavailable
 from apowerb.scheduler.run_agent_background import schedule_agent_run
@@ -191,9 +191,11 @@ async def list_dashboard_schedules(
             detail=f"Dashboard not found: {dashboard_id}",
         )
 
-    # Fetch all schedules from Mage for the agents pipeline
-    orchestrator = get_orchestrator()
+    # Fetch all schedules from Mage for the agents pipeline. The client is
+    # built inside the try: a configured Mage without its key refuses to build
+    # with OrchestratorUnavailable, and outside the try that was a bare 500.
     try:
+        orchestrator = get_orchestrator()
         all_schedules = orchestrator.client.get_pipeline_schedules(
             orchestrator.PIPELINE_UUID
         )
@@ -208,7 +210,9 @@ async def list_dashboard_schedules(
             exc, "listing dashboard schedules", get_settings(), logger
         ) from exc
     except Exception as exc:
-        logger.error(f"[REFRESH] Failed to fetch schedules from Mage: {exc}", exc_info=True)
+        logger.error(
+            f"[REFRESH] Failed to fetch schedules from Mage: {exc}", exc_info=True
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to fetch schedules from Mage",
@@ -283,10 +287,10 @@ async def delete_dashboard_schedule(
             detail=f"Dashboard not found: {dashboard_id}",
         )
 
-    # Verify ownership: the schedule must belong to one of the user's agents
-    orchestrator = get_orchestrator()
-
+    # Verify ownership: the schedule must belong to one of the user's agents.
+    # get_orchestrator() inside the try, for the same reason as above.
     try:
+        orchestrator = get_orchestrator()
         all_schedules = await asyncio.to_thread(
             orchestrator.client.get_pipeline_schedules,
             orchestrator.PIPELINE_UUID,
