@@ -123,6 +123,107 @@ class TestClassify:
         )
         assert result["results"][0]["uncertain"] is True
 
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            pytest.param({}, id="omitted"),
+            pytest.param({"audit_rate": 0.0}, id="zero"),
+        ],
+    )
+    def test_no_audit_rate_preserves_existing_classification(self, fake, kwargs):
+        result = jev.tool_jev_classify(
+            labels=_LABELS,
+            items=["app crash on save", "something vague"],
+            **kwargs,
+        )
+
+        assert [
+            (item["label"], item["uncertain"], item["best_guess"])
+            for item in result["results"]
+        ] == [("bug", False, "bug"), (None, True, "bug")]
+        assert all("audit" not in item for item in result["results"])
+        assert result["counts"] == {
+            "bug": 1,
+            "question": 0,
+            "feature": 0,
+            "uncertain": 1,
+        }
+
+    def test_confident_prediction_audited_and_counted_as_uncertain(self, fake):
+        result = jev.tool_jev_classify(
+            labels=_LABELS,
+            items=["app crash on save"],
+            audit_rate=1.0,
+        )
+
+        item = result["results"][0]
+        assert item["audit"] is True
+        assert item["uncertain"] is True
+        assert item["label"] is None
+        assert item["best_guess"] == "bug"
+        assert result["counts"] == {
+            "bug": 0,
+            "question": 0,
+            "feature": 0,
+            "uncertain": 1,
+        }
+
+    def test_audit_sampling_is_reproducible_with_the_same_seed(self, fake):
+        items = ["app crash on save"] * 40
+        kwargs = {
+            "labels": _LABELS,
+            "items": items,
+            "audit_rate": 0.5,
+            "seed": 17,
+        }
+
+        first = jev.tool_jev_classify(**kwargs)
+        second = jev.tool_jev_classify(**kwargs)
+
+        first_audits = [item.get("audit", False) for item in first["results"]]
+        second_audits = [item.get("audit", False) for item in second["results"]]
+        assert first_audits == second_audits
+
+    def test_low_confidence_prediction_is_not_marked_as_audited(self, fake):
+        result = jev.tool_jev_classify(
+            labels=_LABELS,
+            items=["something vague"],
+            audit_rate=1.0,
+        )
+
+        item = result["results"][0]
+        assert item["uncertain"] is True
+        assert item["label"] is None
+        assert item["best_guess"] == "bug"
+        assert item.get("audit", False) is False
+
+    @pytest.mark.parametrize("audit_rate", [-0.01, 1.01, True, float("nan")])
+    def test_invalid_audit_rate_returns_error_before_calling_jev(
+        self, fake, audit_rate
+    ):
+        result = jev.tool_jev_classify(
+            labels=_LABELS,
+            items=["app crash on save"],
+            audit_rate=audit_rate,
+        )
+
+        assert result["status"] == "error"
+        assert "audit_rate" in result["message"]
+        assert fake.calls == []
+
+    @pytest.mark.parametrize("seed", [True, False, 1.5, "17", []])
+    def test_invalid_seed_returns_error_before_calling_jev(self, fake, seed):
+        result = jev.tool_jev_classify(
+            labels=_LABELS,
+            items=["app crash on save"],
+            audit_rate=0.5,
+            seed=seed,
+        )
+
+        assert result["status"] == "error"
+        assert "seed" in result["message"]
+        assert fake.calls == []
+
     def test_rows_from_sql_use_the_text_column(self, fake, agent_db):
         rows = [{"id": 1, "body": "crash at login"}, {"id": 2, "body": "how to share?"}]
         executor = agent_db(rows)
@@ -322,7 +423,9 @@ class TestNeverThePlatformDatabase:
                 (jev.tool_jev_classify, {"labels": _LABELS}),
                 (jev.tool_jev_score, {"criterion": "Is it urgent?"}),
             ):
-                result = tool(sql="SELECT body FROM tickets", text_column="body", **kwargs)
+                result = tool(
+                    sql="SELECT body FROM tickets", text_column="body", **kwargs
+                )
                 assert result["status"] == "error"
                 assert "connexion" in result["message"].lower()
         assert run_sql.call_count == 0

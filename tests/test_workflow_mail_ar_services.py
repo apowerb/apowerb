@@ -101,7 +101,10 @@ def test_document_service_ocrs_the_resolved_path(monkeypatch):
     monkeypatch.setattr(ocr, "tool_ocr_document", fake_ocr)
     out = asyncio.run(rt.services_for(ALICE).document(entry["ref"]))
     assert out == {"name": "a.pdf", "text": "ACCUSÉ DE RÉCEPTION", "page_count": 1}
-    assert seen == {"source": wa.resolve(entry["ref"], ALICE)["path"], "provider": "auto"}
+    assert seen == {
+        "source": wa.resolve(entry["ref"], ALICE)["path"],
+        "provider": "auto",
+    }
 
 
 def test_document_service_never_ocrs_another_owners_file(monkeypatch):
@@ -153,7 +156,9 @@ def test_jev_service_maps_the_single_result(monkeypatch):
         }
 
     monkeypatch.setattr(jev, "tool_jev_classify", fake)
-    out = asyncio.run(rt.services_for(ALICE).jev_classify({"ar": "x", "autre": "y"}, "texte", "", 0.8))
+    out = asyncio.run(
+        rt.services_for(ALICE).jev_classify({"ar": "x", "autre": "y"}, "texte", "", 0.8)
+    )
     assert out == {
         "label": "ar",
         "confidence": 0.97,
@@ -161,7 +166,128 @@ def test_jev_service_maps_the_single_result(monkeypatch):
         "best_guess": "ar",
         "usage": {"cost": 0.00002},
     }
-    assert calls == {"labels": {"ar": "x", "autre": "y"}, "items": ["texte"], "min": 0.8}
+    assert calls == {
+        "labels": {"ar": "x", "autre": "y"},
+        "items": ["texte"],
+        "min": 0.8,
+    }
+
+
+def test_jev_service_forwards_audit_options_to_classifier(monkeypatch):
+    calls = {}
+
+    def fake(labels, text, instructions, min_confidence, audit_rate, seed):
+        calls.update(
+            labels=labels,
+            text=text,
+            instructions=instructions,
+            min_confidence=min_confidence,
+            audit_rate=audit_rate,
+            seed=seed,
+        )
+        return {"result": "classified"}
+
+    monkeypatch.setattr(rt, "_jev_classify", fake)
+    out = asyncio.run(
+        rt.services_for(ALICE).jev_classify(
+            {"ar": "x", "autre": "y"},
+            "texte",
+            "consigne",
+            0.8,
+            audit_rate=0.25,
+            seed=17,
+        )
+    )
+
+    assert out == {"result": "classified"}
+    assert calls == {
+        "labels": {"ar": "x", "autre": "y"},
+        "text": "texte",
+        "instructions": "consigne",
+        "min_confidence": 0.8,
+        "audit_rate": 0.25,
+        "seed": 17,
+    }
+
+
+def test_jev_adapter_ignores_seed_when_audit_is_disabled(monkeypatch):
+    from apowerb.tools_store.portfolio import jev
+
+    calls = {}
+
+    def fake(labels, items, instructions, min_confidence):
+        calls.update(
+            labels=labels,
+            items=items,
+            instructions=instructions,
+            min_confidence=min_confidence,
+        )
+        return {
+            "status": "success",
+            "results": [
+                {
+                    "index": 0,
+                    "label": "ar",
+                    "confidence": 0.97,
+                    "uncertain": False,
+                    "best_guess": "ar",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(jev, "tool_jev_classify", fake)
+    out = rt._jev_classify(
+        {"ar": "x", "autre": "y"},
+        "texte",
+        "",
+        0.8,
+        audit_rate=0.0,
+        seed=17,
+    )
+
+    assert out["label"] == "ar"
+    assert "audit" not in out
+    assert calls == {
+        "labels": {"ar": "x", "autre": "y"},
+        "items": ["texte"],
+        "instructions": "",
+        "min_confidence": 0.8,
+    }
+
+
+@pytest.mark.parametrize("audited", [False, True], ids=["ordinary", "audited"])
+def test_jev_adapter_only_preserves_audit_when_set(monkeypatch, audited):
+    from apowerb.tools_store.portfolio import jev
+
+    row = {
+        "index": 0,
+        "label": None if audited else "ar",
+        "confidence": 0.97,
+        "uncertain": audited,
+        "best_guess": "ar",
+        "usage": None,
+    }
+    if audited:
+        row["audit"] = True
+    monkeypatch.setattr(
+        jev,
+        "tool_jev_classify",
+        lambda **kwargs: {"status": "success", "results": [row]},
+    )
+
+    out = rt._jev_classify(
+        {"ar": "x", "autre": "y"},
+        "texte",
+        "",
+        0.8,
+        audit_rate=1.0 if audited else 0.5,
+        seed=17,
+    )
+
+    if audited:
+        assert out["audit"] is True
+    else:
+        assert "audit" not in out
 
 
 @pytest.mark.parametrize(
@@ -177,7 +303,9 @@ def test_jev_service_failures_raise(monkeypatch, result):
 
     monkeypatch.setattr(jev, "tool_jev_classify", lambda **k: result)
     with pytest.raises(GraphError) as exc:
-        asyncio.run(rt.services_for(ALICE).jev_classify({"a": "x", "b": "y"}, "t", "", 0.7))
+        asyncio.run(
+            rt.services_for(ALICE).jev_classify({"a": "x", "b": "y"}, "t", "", 0.7)
+        )
     assert exc.value.code == "jev_failed"
 
 
@@ -210,7 +338,9 @@ def configs(monkeypatch):
 
 
 def test_db_params_need_an_owned_config_with_insert(configs):
-    configs["tool_config7"] = _config(ALICE, host="h", database="d", user="u", DB_ALLOWED_OPS="SELECT,INSERT")
+    configs["tool_config7"] = _config(
+        ALICE, host="h", database="d", user="u", DB_ALLOWED_OPS="SELECT,INSERT"
+    )
     params = rt._db_params("tool_config7", ALICE)
     assert params["DB_NAME"] == "d" and params["DB_HOST"] == "h"
 
@@ -225,7 +355,9 @@ def test_db_params_need_an_owned_config_with_insert(configs):
     ],
 )
 def test_db_params_refusals(configs, owner, ops, code):
-    configs["tool_config7"] = _config(owner, DB_NAME="d", DB_USER="u", DB_ALLOWED_OPS=ops)
+    configs["tool_config7"] = _config(
+        owner, DB_NAME="d", DB_USER="u", DB_ALLOWED_OPS=ops
+    )
     with pytest.raises(GraphError) as exc:
         rt._db_params("tool_config7", ALICE)
     assert exc.value.code == code
@@ -233,7 +365,9 @@ def test_db_params_refusals(configs, owner, ops, code):
 
 def test_insert_row_refuses_non_postgres():
     with pytest.raises(GraphError) as exc:
-        rt.insert_row({"DB_TYPE": "mysql", "DB_NAME": "d", "DB_USER": "u"}, "t", {"a": 1})
+        rt.insert_row(
+            {"DB_TYPE": "mysql", "DB_NAME": "d", "DB_USER": "u"}, "t", {"a": 1}
+        )
     assert exc.value.code == "db_type_unsupported"
 
 
@@ -279,7 +413,13 @@ def test_document_error_names_no_single_provider(monkeypatch):
 
 
 def test_db_connection_failure_is_a_coded_error_without_host():
-    params = {"DB_HOST": "127.0.0.1", "DB_PORT": "1", "DB_NAME": "d", "DB_USER": "u", "DB_PASSWORD": "p"}
+    params = {
+        "DB_HOST": "127.0.0.1",
+        "DB_PORT": "1",
+        "DB_NAME": "d",
+        "DB_USER": "u",
+        "DB_PASSWORD": "p",
+    }
     with pytest.raises(GraphError) as exc:
         rt.insert_row(params, "t", {"a": 1})
     assert exc.value.code == "db_connection_failed"

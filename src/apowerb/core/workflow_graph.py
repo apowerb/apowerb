@@ -339,8 +339,10 @@ class NodeServices(BaseModel):
 
     * ``document(ref)`` -> ``{"name", "text", "page_count"}`` : ref opaque
       d'une pièce jointe (``workflow_attachments``), propriétaire contrôlé ;
-    * ``jev_classify(labels, text, instructions, min_confidence)`` ->
-      ``{"label", "confidence", "uncertain", "best_guess"[, "usage"]}`` ;
+    * ``jev_classify(labels, text, instructions, min_confidence[, audit_rate,
+      seed])`` -> ``{"label", "confidence", "uncertain", "best_guess"[, "usage"]
+      [, "audit"]}`` ; the four-argument form remains supported when auditing
+      is disabled.
     * ``db_write(connection, table, row)`` -> ``{"inserted"}`` : valeurs
       liées, jamais concaténées dans le SQL ;
     * ``save_file(name, content_type, data)`` -> ``{"name", "ref", "size",
@@ -352,7 +354,10 @@ class NodeServices(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
 
     document: Optional[Callable[[str], Awaitable[dict]]] = None
-    jev_classify: Optional[Callable[[dict, str, str, float], Awaitable[dict]]] = None
+    jev_classify: Optional[
+        Callable[[dict, str, str, float], Awaitable[dict]]
+        | Callable[[dict, str, str, float, float, int | None], Awaitable[dict]]
+    ] = None
     db_write: Optional[Callable[[str, str, dict], Awaitable[dict]]] = None
     save_file: Optional[Callable[[str, str, bytes], Awaitable[dict]]] = None
     save_to_drive: Optional[Callable[[str, str, str, str], Awaitable[dict]]] = None
@@ -1720,9 +1725,7 @@ def validate_node(
                 raise GraphError(f"{n.id} : clé de champ vide")
         dupes = sorted({k for k in keys if keys.count(k) > 1})
         if dupes:
-            raise GraphError(
-                f"{n.id} : clé de champ dupliquée : {', '.join(dupes)}"
-            )
+            raise GraphError(f"{n.id} : clé de champ dupliquée : {', '.join(dupes)}")
     if n.type == "condition":
         if not cfg.get("rules"):
             raise GraphError(f"{n.id} : aucune règle de condition")
@@ -1788,9 +1791,7 @@ def validate_node(
             # Pas de stockage de secret encore branché pour ce nœud : voir le
             # docstring du module et le rapport du lot. auth doit rester null
             # tant que ça n'existe pas, plutôt que d'inventer une résolution.
-            raise GraphError(
-                f"{n.id} : authentification HTTP pas encore disponible"
-            )
+            raise GraphError(f"{n.id} : authentification HTTP pas encore disponible")
     if n.type == "notification":
         channel = cfg.get("channel")
         if channel not in _NOTIF_CHANNELS:
@@ -1838,7 +1839,6 @@ def validate_node(
                 )
             if not cfg.get("subject"):
                 raise GraphError(f"{n.id} : subject manquant")
-
 
 
 def _validate_error_handling(n: Node) -> None:
@@ -1907,7 +1907,11 @@ def _validate_approval(n: Node) -> None:
             params={"node": n.id, "mode": str(mode)},
         )
     hours = cfg.get("expires_after_hours", DEFAULT_DECISION_HOURS)
-    if isinstance(hours, bool) or not isinstance(hours, int) or not 1 <= hours <= MAX_DECISION_HOURS:
+    if (
+        isinstance(hours, bool)
+        or not isinstance(hours, int)
+        or not 1 <= hours <= MAX_DECISION_HOURS
+    ):
         raise GraphError(
             f"{n.id} : expires_after_hours doit être un entier de 1 à {MAX_DECISION_HOURS}",
             code="approval_expiry_invalid",
@@ -2078,7 +2082,11 @@ def _bounded_file_text(node_id: str, fmt: str, value: Any) -> str:
                 f"{node_id} : texte trop long pour un fichier {fmt} "
                 f"(max {MAX_FILE_TEXT_CHARS} caractères)",
                 code="file_text_too_long",
-                params={"node": node_id, "format": fmt, "max": str(MAX_FILE_TEXT_CHARS)},
+                params={
+                    "node": node_id,
+                    "format": fmt,
+                    "max": str(MAX_FILE_TEXT_CHARS),
+                },
             ) from None
         raise GraphError(
             f"{node_id} : fichier de plus de {MAX_FILE_BYTES} octets",
@@ -2154,7 +2162,10 @@ def _build_file(node_id: str, fmt: str, value: Any, sheet: Optional[str]) -> tup
         # Type seulement : le message d'une bibliothèque de rendu peut citer
         # le contenu d'une cellule.
         logger.warning(
-            "[workflow file] %s : rendu %s impossible (%s)", node_id, fmt, type(exc).__name__
+            "[workflow file] %s : rendu %s impossible (%s)",
+            node_id,
+            fmt,
+            type(exc).__name__,
         )
         raise GraphError(
             f"{node_id} : fichier {fmt} impossible à produire depuis ce contenu",
@@ -2200,6 +2211,16 @@ def _validate_classifier(n: Node) -> None:
     mc = cfg.get("min_confidence", _DEFAULT_MIN_CONFIDENCE)
     if isinstance(mc, bool) or not isinstance(mc, (int, float)) or not 0 < mc <= 1:
         raise GraphError(f"{n.id} : min_confidence doit être un nombre dans ]0, 1]")
+    audit_rate = cfg.get("audit_rate", 0.0)
+    if (
+        isinstance(audit_rate, bool)
+        or not isinstance(audit_rate, (int, float))
+        or not 0 <= audit_rate <= 1
+    ):
+        raise GraphError(f"{n.id} : audit_rate doit être un nombre dans [0, 1]")
+    seed = cfg.get("seed")
+    if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+        raise GraphError(f"{n.id} : seed doit être un entier ou None")
 
 
 def _validate_db_write(n: Node) -> None:
@@ -2347,7 +2368,9 @@ def validate_graph(
         if (
             n.type == "approval"
             and n.config.get("mode", "choices") == "both"
-            and not any(e.source == n.id and e.route == _TEXT_ROUTE for e in graph.edges)
+            and not any(
+                e.source == n.id and e.route == _TEXT_ROUTE for e in graph.edges
+            )
         ):
             raise GraphError(
                 f"{n.id} : branchez la route {_TEXT_ROUTE!r} (réponse libre)",
@@ -2553,9 +2576,7 @@ class _Compiler:
         resume = resume or {}
         self._replay_outputs: dict[str, Any] = dict(resume.get("outputs") or {})
         self._replay_routes: dict[str, str] = dict(resume.get("routes") or {})
-        self._replay_handled: dict[str, dict] = dict(
-            resume.get("handled_errors") or {}
-        )
+        self._replay_handled: dict[str, dict] = dict(resume.get("handled_errors") or {})
         # Échecs absorbés par on_error, gardés dans les instantanés.
         self.handled_errors: dict[str, dict] = {}
         self.answer: Optional[dict] = resume.get("answer")
@@ -2683,7 +2704,9 @@ class _Compiler:
 
     async def _read_documents(self, node: Node) -> dict:
         read = self._service(node, "document")
-        refs = _document_refs(node.id, render(node.config["files"], self.outputs, node.id))
+        refs = _document_refs(
+            node.id, render(node.config["files"], self.outputs, node.id)
+        )
         documents = []
         for ref in refs:
             doc = await read(ref)
@@ -2706,7 +2729,11 @@ class _Compiler:
         classify = self._service(node, "jev_classify")
         if cfg.get("text") is not None:
             text = render(cfg["text"], self.outputs, node.id)
-            text = text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, default=str)
+            text = (
+                text
+                if isinstance(text, str)
+                else json.dumps(text, ensure_ascii=False, default=str)
+            )
         else:
             text = leaf_message(node_input)
         if not text or not text.strip():
@@ -2716,12 +2743,17 @@ class _Compiler:
                 params={"node": node.id},
             )
         routes = cfg["routes"]
-        result = await classify(
-            {r["route"]: r["description"] for r in routes},
-            text,
-            cfg.get("instructions") or "",
-            float(cfg.get("min_confidence", _DEFAULT_MIN_CONFIDENCE)),
-        )
+        labels = {r["route"]: r["description"] for r in routes}
+        instructions = cfg.get("instructions") or ""
+        min_confidence = float(cfg.get("min_confidence", _DEFAULT_MIN_CONFIDENCE))
+        audit_rate = float(cfg.get("audit_rate", 0.0))
+        seed = cfg.get("seed")
+        if audit_rate == 0.0:
+            result = await classify(labels, text, instructions, min_confidence)
+        else:
+            result = await classify(
+                labels, text, instructions, min_confidence, audit_rate, seed
+            )
         # La décision va dans la trace (node_complete, ou node_error si elle
         # échoue) ; la sortie reste l'entrée, que les nœuds suivants lisent.
         detail = {
@@ -2731,6 +2763,8 @@ class _Compiler:
         }
         if detail["uncertain"]:
             detail["best_guess"] = result.get("best_guess")
+        if result.get("audit") is True:
+            detail["audit"] = True
         if result.get("usage") is not None:
             detail["usage"] = result["usage"]
         self._trace.setdefault(node.id, {})["classification"] = detail
@@ -2750,7 +2784,10 @@ class _Compiler:
             raise GraphError(
                 f"{node.id} : réponse du classifieur hors routes : {str(label)[:80]!r}",
                 code="classifier_no_route",
-                params={"node": node.id, "routes": ", ".join(r["route"] for r in routes)},
+                params={
+                    "node": node.id,
+                    "routes": ", ".join(r["route"] for r in routes),
+                },
             )
         detail["route"] = label
         return node_input, label
@@ -2819,7 +2856,9 @@ class _Compiler:
                 code="file_save_bad_file",
                 params={"node": node.id},
             )
-        folder = _check_folder(node.id, render(cfg.get("folder") or "", self.outputs, node.id))
+        folder = _check_folder(
+            node.id, render(cfg.get("folder") or "", self.outputs, node.id)
+        )
         provider = cfg["provider"]
         result = await save(
             provider, ref.strip(), folder, cfg.get("conflict") or "rename"
@@ -2963,7 +3002,9 @@ class _Compiler:
         if handled is not None:
             self.handled_errors[node.id] = handled
             base["handled_error"] = handled
-        self.emit({"event": "node_complete", "output": result, "duration_ms": 0, **base})
+        self.emit(
+            {"event": "node_complete", "output": result, "duration_ms": 0, **base}
+        )
         if route is not None:
             self.routes[node.id] = route
             self.emit({"event": "route", "route": route, **base})
@@ -3228,7 +3269,10 @@ class _Compiler:
                 # Absent = accepté : un nœud enregistré avant ce réglage garde
                 # son comportement ; le Studio écrit false sur un nœud neuf.
                 # Une valeur non booléenne vaut l'absence (voir la validation).
-                if response["status"] >= 400 and cfg.get("accept_error_status") is False:
+                if (
+                    response["status"] >= 400
+                    and cfg.get("accept_error_status") is False
+                ):
                     exc = GraphError(
                         f"{node.id} : réponse HTTP {response['status']}",
                         code="http_error_status",
@@ -3854,7 +3898,9 @@ def retry_mismatch(before: dict, after: WorkflowGraph, done) -> list[str]:
         node = next((n for n in graph.nodes if n.id == node_id), None)
         if node is None:
             return None
-        inputs = sorted((e.source, e.route or "") for e in graph.edges if e.target == node_id)
+        inputs = sorted(
+            (e.source, e.route or "") for e in graph.edges if e.target == node_id
+        )
         return node.type, json.dumps(node.config, sort_keys=True, default=str), inputs
 
     return [i for i in sorted(done) if signature(old, i) != signature(after, i)]

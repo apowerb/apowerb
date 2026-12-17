@@ -300,7 +300,13 @@ def _read_attachments(owner_email: str, node_id: str, refs: list) -> list:
     files = []
     for meta in metas:
         with open(meta["path"], "rb") as f:
-            files.append((meta["name"], meta.get("content_type") or "application/octet-stream", f.read()))
+            files.append(
+                (
+                    meta["name"],
+                    meta.get("content_type") or "application/octet-stream",
+                    f.read(),
+                )
+            )
     return files
 
 
@@ -507,7 +513,9 @@ def _notify_for(owner_email: str):
 
         addresses = [_checked_email(node_id, addr) for addr in to]
         files = (
-            await asyncio.to_thread(_read_attachments, owner_email, node_id, attachments)
+            await asyncio.to_thread(
+                _read_attachments, owner_email, node_id, attachments
+            )
             if attachments
             else []
         )
@@ -789,7 +797,8 @@ def _read_document(ref: str, owner_email: str) -> dict:
         # Le détail (URL de l'endpoint, variables) reste dans les journaux.
         logger.warning(
             "[workflow document] OCR en échec pour %s : %s",
-            ref, result.get("error_message"),
+            ref,
+            result.get("error_message"),
         )
         raise GraphError(
             f"lecture de {meta['name']} impossible : aucun service OCR configuré "
@@ -804,15 +813,32 @@ def _read_document(ref: str, owner_email: str) -> dict:
     }
 
 
-def _jev_classify(labels: dict, text: str, instructions: str, min_confidence: float) -> dict:
+def _jev_classify(
+    labels: dict,
+    text: str,
+    instructions: str,
+    min_confidence: float,
+    audit_rate: float = 0.0,
+    seed: int | None = None,
+) -> dict:
     from apowerb.tools_store.portfolio import jev
 
-    result = jev.tool_jev_classify(
-        labels=labels,
-        items=[text],
-        instructions=instructions,
-        min_confidence=min_confidence,
-    )
+    if audit_rate == 0.0:
+        result = jev.tool_jev_classify(
+            labels=labels,
+            items=[text],
+            instructions=instructions,
+            min_confidence=min_confidence,
+        )
+    else:
+        result = jev.tool_jev_classify(
+            labels=labels,
+            items=[text],
+            instructions=instructions,
+            min_confidence=min_confidence,
+            audit_rate=audit_rate,
+            seed=seed,
+        )
     rows = result.get("results") or []
     if result.get("status") != "success" or not rows or rows[0].get("error"):
         reason = result.get("message") or (rows[0].get("error") if rows else "")
@@ -821,13 +847,16 @@ def _jev_classify(labels: dict, text: str, instructions: str, min_confidence: fl
             code="jev_failed",
         )
     row = rows[0]
-    return {
+    classification = {
         "label": row.get("label"),
         "confidence": row.get("confidence"),
         "uncertain": bool(row.get("uncertain")),
         "best_guess": row.get("best_guess"),
         "usage": row.get("usage"),
     }
+    if row.get("audit") is True:
+        classification["audit"] = True
+    return classification
 
 
 def _db_params(connection: str, owner_email: str) -> dict:
@@ -960,9 +989,22 @@ def services_for(owner_email: str, files_already: int = 0) -> NodeServices:
     async def document(ref: str) -> dict:
         return await asyncio.to_thread(_read_document, ref, owner_email)
 
-    async def jev_classify(labels, text, instructions, min_confidence) -> dict:
+    async def jev_classify(
+        labels,
+        text,
+        instructions,
+        min_confidence,
+        audit_rate=0.0,
+        seed=None,
+    ) -> dict:
         return await asyncio.to_thread(
-            _jev_classify, labels, text, instructions, min_confidence
+            _jev_classify,
+            labels,
+            text,
+            instructions,
+            min_confidence,
+            audit_rate,
+            seed,
         )
 
     async def db_write(connection: str, table: str, row: dict) -> dict:
@@ -983,9 +1025,13 @@ def services_for(owner_email: str, files_already: int = 0) -> NodeServices:
             workflow_attachments.store_generated, owner_email, name, content_type, data
         )
 
-    async def save_to_drive(provider: str, ref: str, folder: str, conflict: str) -> dict:
+    async def save_to_drive(
+        provider: str, ref: str, folder: str, conflict: str
+    ) -> dict:
         try:
-            meta = await asyncio.to_thread(workflow_attachments.resolve, ref, owner_email)
+            meta = await asyncio.to_thread(
+                workflow_attachments.resolve, ref, owner_email
+            )
         except workflow_attachments.AttachmentError:
             raise GraphError(
                 f"fichier introuvable ({str(ref)[:40]})",
@@ -1006,7 +1052,11 @@ def services_for(owner_email: str, files_already: int = 0) -> NodeServices:
                 code="file_save_failed",
                 params={"provider": provider},
             )
-        return {"name": result.get("name") or meta["name"], "path": dest, "web_url": result.get("webUrl")}
+        return {
+            "name": result.get("name") or meta["name"],
+            "path": dest,
+            "web_url": result.get("webUrl"),
+        }
 
     return NodeServices(
         document=document,
