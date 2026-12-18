@@ -242,6 +242,32 @@ class TestRunFromJwtEndpoint:
         assert resp.status_code == 400
         assert SENTINEL not in resp.text
 
+    @pytest.mark.parametrize("header", ["Token abc", "Bearer   "])
+    def test_run_from_jwt_bad_authorization_is_401_not_500(self, header):
+        """The endpoint's own 401 must not be swallowed by the catch-all and
+        turned into a 500 (plus a job-failure alert)."""
+        from apowerb.routers.adk_runner import router
+
+        app = FastAPI()
+        app.include_router(router, prefix="/api/adk")
+
+        with patch(
+            "apowerb.routers.adk_runner.run_agent_from_refresh_token",
+            new_callable=AsyncMock,
+        ) as run, patch(
+            "apowerb.routers.adk_runner.notify_etl.notify_job_failure",
+            new_callable=AsyncMock,
+        ) as notify:
+            client = TestClient(app)
+            resp = client.post(
+                "/api/adk/run_from_jwt",
+                headers={"Authorization": header},
+                json={"agent_id": "agent1"},
+            )
+        assert resp.status_code == 401
+        run.assert_not_called()
+        notify.assert_not_called()
+
 
 class TestScheduleRunEndpoint:
     """POST /schedule_run — generic Exception branch (500)."""
@@ -349,3 +375,17 @@ class TestRunFromRefreshTokenEndpoint:
             )
         assert resp.status_code == 500
         assert SENTINEL not in resp.text
+
+    @pytest.mark.parametrize("header", ["Token abc", "Bearer   "])
+    def test_run_from_refresh_token_bad_authorization_is_401_not_500(self, header):
+        client = self._client()
+        with patch(
+            "apowerb.scheduler.run_agent_background.run_agent_from_refresh_token",
+            new_callable=AsyncMock,
+        ) as run:
+            resp = client.post(
+                "/api/adk/run_from_refresh_token",
+                headers={"Authorization": header},
+            )
+        assert resp.status_code == 401
+        run.assert_not_called()

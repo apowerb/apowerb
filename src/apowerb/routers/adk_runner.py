@@ -797,6 +797,8 @@ async def run_agent_from_jwt_endpoint(
         )
         return result
 
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(
             status_code=400,
@@ -1060,6 +1062,8 @@ async def run_agent_from_refresh_token_endpoint(
         )
         return result
         
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(
             status_code=400,
