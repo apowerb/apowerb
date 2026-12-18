@@ -38,6 +38,7 @@ usd_to_eur: 0.8742
 
 sources:
   pricing: "https://ai.google.dev/gemini-api/docs/pricing (relevé le 2026-07-20)"
+  pricing_anthropic: "https://platform.claude.com/docs/en/about-claude/pricing (relevé le 2026-12-15)"
   fx: "taux USD->EUR du 2026-07-20"
 
 updated_at: "2026-07-20"
@@ -81,6 +82,35 @@ models:
     input: 0.0
     cached_input: 0.0
     output: 0.0
+
+
+  # --- Anthropic ----------------------------------------------------
+  # Tarifs issus de la documentation officielle Anthropic.
+  # L'écriture du cache (5 minutes) coûte 1,25x le tarif d'entrée.
+  # La lecture du cache utilise un tarif réduit, variable selon le modèle.
+  anthropic/claude-opus-5-5:
+    input: 3.4968
+    output: 17.484
+    cached_input: 0.17484
+    cache_write_input: 4.371
+
+  anthropic/claude-sonnet-5-5:
+    input: 1.7484
+    output: 8.742
+    cached_input: 0.08742
+    cache_write_input: 2.1855
+
+  anthropic/claude-haiku-5-5:
+    input: 0.08742
+    output: 0.4371
+    cached_input: 0.008742
+    cache_write_input: 0.109275
+
+  anthropic/claude-fable-5-1:
+    input: 8.742
+    output: 43.71
+    cached_input: 0.21855
+    cache_write_input: 10.9275
 
 # Volontairement NON tarifés (fenêtre variable au-delà de 200k tokens,
 # cf. avertissement plus haut) : gemini-2.5-pro, gemini-3.1-pro-preview.

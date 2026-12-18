@@ -8,11 +8,14 @@ import asyncio
 
 import pytest
 
+from types import SimpleNamespace
+
 # ``chain_after_model_callbacks`` stayed in the core: chaining two ADK
 # callbacks is generic plumbing, not a sold feature.
 from apowerb.core.agent_helpers.callback_chain import chain_after_model_callbacks
 from apowerb.core.agent_helpers.usage_recorder import (
     _extract_usage,
+    _litellm_usage,
     create_usage_recorder_callback,
 )
 
@@ -33,9 +36,10 @@ class FakeCallbackContext:
 
 
 class FakeLlmResponse:
-    def __init__(self, usage_metadata=None, partial=None):
+    def __init__(self, usage_metadata=None, partial=None, cache_creation_token_count=None):
         self.usage_metadata = usage_metadata
         self.partial = partial
+        self.cache_creation_token_count = cache_creation_token_count
 
 
 class FakePydanticUsage:
@@ -127,6 +131,7 @@ def test_extract_usage_from_dict_all_five_fields():
         "output_tokens": 50,
         "thoughts_tokens": 20,
         "cached_tokens": 10,
+        "cache_write_tokens": 0,
         "total_tokens": 170,
     }
 
@@ -145,6 +150,7 @@ def test_extract_usage_from_pydantic_like_object():
         "output_tokens": 7,
         "thoughts_tokens": 0,
         "cached_tokens": 0,
+        "cache_write_tokens": 0,
         "total_tokens": 12,
     }
 
@@ -160,9 +166,57 @@ def test_extract_usage_missing_keys_default_to_zero():
         "output_tokens": 0,
         "thoughts_tokens": 0,
         "cached_tokens": 0,
+        "cache_write_tokens": 0,
         "total_tokens": 0,
     }
 
+def test_extract_usage_includes_cache_write_tokens():
+    usage = {
+        "prompt_token_count": 10000,
+        "candidates_token_count": 500,
+        "thoughts_token_count": 0,
+        "cached_content_token_count": 3000,
+        "total_token_count": 10500,
+    }
+
+    response = FakeLlmResponse(
+        usage_metadata=usage,
+        cache_creation_token_count=2000,
+    )
+
+    result = _extract_usage(
+        response.usage_metadata,
+        llm_response=response,
+    )
+
+    assert result["input_tokens"] == 10000
+    assert result["cached_tokens"] == 3000
+    assert result["cache_write_tokens"] == 2000
+    assert result["total_tokens"] == 10500
+
+
+
+def test_litellm_usage_includes_cache_write_tokens():
+    response = SimpleNamespace(
+        usage=SimpleNamespace(
+            prompt_tokens=10000,
+            completion_tokens=500,
+            total_tokens=10500,
+            prompt_tokens_details=SimpleNamespace(
+                cached_tokens=3000,
+                cache_write_tokens=2000,
+            ),
+            completion_tokens_details=SimpleNamespace(
+                reasoning_tokens=0,
+            ),
+        )
+    )
+
+    result = _litellm_usage(response)
+
+    assert result["input_tokens"] == 10000
+    assert result["cached_tokens"] == 3000
+    assert result["cache_write_tokens"] == 2000
 
 # ---------------------------------------------------------------------------
 # create_usage_recorder_callback — orchestration
@@ -271,6 +325,7 @@ async def test_full_usage_recorded_with_expected_row_fields(monkeypatch):
             "total_token_count": 180,
         },
         partial=None,
+        cache_creation_token_count=20,
     )
 
     await _run_and_wait_scheduled_tasks(callback(callback_context=ctx, llm_response=resp)
@@ -287,7 +342,9 @@ async def test_full_usage_recorded_with_expected_row_fields(monkeypatch):
     assert row.output_tokens == 50
     assert row.thoughts_tokens == 20
     assert row.cached_tokens == 10
+    assert row.cache_write_tokens == 20
     assert row.total_tokens == 180
+    
 
 
 @pytest.mark.asyncio
