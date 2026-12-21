@@ -285,6 +285,8 @@ def test_a_tool_called_with_an_unknown_placeholder_does_not_run():
         tool_context=_context("s-unknown"),
     )
     assert result is not None and "[EMAIL_00000000]" in result["error"]
+    # The shape a failed tool gives the model (``_on_tool_error``).
+    assert result["success"] is False
     assert args == {"to": "[EMAIL_00000000]"}
 
 

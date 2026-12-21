@@ -260,12 +260,14 @@ def create_redaction_before_tool_callback() -> Callable[..., Optional[dict]]:
                 tool_name,
                 len(error.placeholders),
             )
+            # The shape ``_on_tool_error`` gives a failed tool (``to_agent``).
             return {
+                "success": False,
                 "error": (
                     f"Unknown placeholder(s) {', '.join(error.placeholders)}: they stand "
                     "for no value in this conversation. Use only placeholders that "
                     "appear in the conversation, exactly as written."
-                )
+                ),
             }
         # In place: ADK hands the tool this very dict, a copy of the stored call.
         args.clear()
