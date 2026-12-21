@@ -271,10 +271,17 @@ def _without_overlaps(
 
     A span overlapping a placeholder already in the text is dropped: a text
     redacted twice comes out unchanged.
+
+    ``protected`` comes sorted and without overlaps (``finditer``), and the
+    spans are walked in order: one cursor over it is enough, where comparing
+    each span with every placeholder made a long history quadratic.
     """
     kept: list[_Span] = []
+    cursor = 0
     for span in sorted(spans, key=lambda s: (s.start, -(s.end - s.start))):
-        if any(span.start < end and span.end > start for start, end in protected):
+        while cursor < len(protected) and protected[cursor][1] <= span.start:
+            cursor += 1
+        if cursor < len(protected) and protected[cursor][0] < span.end:
             continue
         if kept and span.start < kept[-1].end:
             continue
@@ -353,13 +360,18 @@ class Redactor:
             return text
         protected = [(m.start(), m.end()) for m in PLACEHOLDER_RE.finditer(text)]
         spans = _without_overlaps(_detect(text, self.types), protected)
-        for span in reversed(spans):
-            text = (
-                text[: span.start]
-                + self.placeholder(span.kind, span.value, exact=exact)
-                + text[span.end :]
-            )
-        return text
+        if not spans:
+            return text
+        # One pass: rebuilding the text at each value made a text holding many
+        # (a SQL result of contacts) quadratic.
+        pieces: list[str] = []
+        previous = 0
+        for span in spans:
+            pieces.append(text[previous : span.start])
+            pieces.append(self.placeholder(span.kind, span.value, exact=exact))
+            previous = span.end
+        pieces.append(text[previous:])
+        return "".join(pieces)
 
     def _redact_whole(self, kind: str, value: Any) -> Any:
         if kind not in self.types or isinstance(value, bool) or value is None:

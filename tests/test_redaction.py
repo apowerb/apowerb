@@ -15,6 +15,8 @@ Test values are public test data (card test numbers, the IBAN example of
 French banks, the INSEE example SIRET) or fake: none belongs to anyone.
 """
 
+import time
+
 import pytest
 
 from apowerb.core.redaction import (
@@ -385,8 +387,34 @@ _MEGABYTE_INPUTS = {
 # that still tells them apart on a slow CI runner.
 @pytest.mark.parametrize("text", _MEGABYTE_INPUTS.values(), ids=_MEGABYTE_INPUTS.keys())
 def test_a_megabyte_of_adversarial_text_is_redacted_in_linear_time(text):
-    import time
-
     started = time.perf_counter()
     _redactor().redact_text(text)
     assert time.perf_counter() - started < 5.0
+
+
+def test_a_value_right_after_a_placeholder_is_still_redacted():
+    # A placeholder ending where a value starts: the value is not inside it.
+    assert "marie" not in _redactor().redact_text("[EMAIL_deadbeef]marie@acme.fr")
+
+
+def test_a_value_reaching_into_a_placeholder_is_left_alone():
+    # Redacting this again must change nothing: the secret ends inside the
+    # placeholder already there.
+    text = "0612345678password=api_key=password=[SECRET_00000000] "
+    redactor = _redactor()
+    once = redactor.redact_text(text)
+    assert redactor.redact_text(once) == once
+
+
+def test_a_megabyte_full_of_values_is_redacted_in_linear_time():
+    # A SQL result of 60,000 contacts: each replacement must not rebuild the
+    # whole text, nor each match be compared with every placeholder already
+    # in it -- the history is redacted again on every model call.
+    text = " ".join(f"user{i}@acme.fr" for i in range(60_000))
+    redactor = _redactor()
+    started = time.perf_counter()
+    once = redactor.redact_text(text)
+    redactor.redact_text(once + " " + text)
+    assert time.perf_counter() - started < 5.0
+    assert "@acme.fr" not in once
+    assert len(redactor.mapping) == 60_000
