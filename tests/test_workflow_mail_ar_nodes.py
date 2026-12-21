@@ -242,6 +242,20 @@ def test_jev_trace_carries_the_token_cost():
     assert _complete(events, "clf")["classification"]["usage"] == USAGE
 
 
+def test_jev_trace_says_when_the_text_was_clipped():
+    clipped = _clf_run({**_jev("ar"), "truncated": True, "original_length": 9000})
+    whole = _clf_run(_jev("ar"))
+    assert _complete(clipped, "clf")["classification"] == {
+        "route": "ar",
+        "label": "ar",
+        "confidence": 0.95,
+        "uncertain": False,
+        "truncated": True,
+        "original_length": 9000,
+    }
+    assert "truncated" not in _complete(whole, "clf")["classification"]
+
+
 def test_jev_uncertain_failure_keeps_the_classification_in_the_trace():
     answer = {**_jev("ar", 0.5, uncertain=True), "usage": USAGE}
     svc = FakeServices(docs={"att_a": "doc"}, jev={"doc": answer})

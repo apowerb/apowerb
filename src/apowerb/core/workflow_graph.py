@@ -340,7 +340,8 @@ class NodeServices(BaseModel):
     * ``document(ref)`` -> ``{"name", "text", "page_count"}`` : ref opaque
       d'une pièce jointe (``workflow_attachments``), propriétaire contrôlé ;
     * ``jev_classify(labels, text, instructions, min_confidence)`` ->
-      ``{"label", "confidence", "uncertain", "best_guess"[, "usage"]}`` ;
+      ``{"label", "confidence", "uncertain", "best_guess"[, "usage"]
+      [, "truncated", "original_length"]}`` ;
     * ``db_write(connection, table, row)`` -> ``{"inserted"}`` : valeurs
       liées, jamais concaténées dans le SQL ;
     * ``save_file(name, content_type, data)`` -> ``{"name", "ref", "size",
@@ -2733,6 +2734,11 @@ class _Compiler:
             detail["best_guess"] = result.get("best_guess")
         if result.get("usage") is not None:
             detail["usage"] = result["usage"]
+        if result.get("truncated"):
+            # Jev n'a lu que le début du texte : la trace le dit, la route
+            # n'en dépend pas (#541).
+            detail["truncated"] = True
+            detail["original_length"] = result.get("original_length")
         self._trace.setdefault(node.id, {})["classification"] = detail
         if result.get("uncertain"):
             if any(e.source == node.id and e.route == _UNCERTAIN for e in self.g.edges):
