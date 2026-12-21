@@ -119,6 +119,15 @@ def test_keys_tell_what_a_value_is():
     assert redacted["mobile"] == "N/A"
 
 
+def test_a_phone_read_as_a_decimal_by_pandas_is_still_hidden():
+    # A phone column with an empty cell comes out of pandas as floats.
+    redactor = _redactor()
+    redacted = redactor.redact_value({"phone": 612345678.0, "mobile": None})
+    assert redacted["phone"] == redactor.redact_value({"phone": 612345678})["phone"]
+    assert redacted["phone"].startswith("[PHONE_")
+    assert redactor.redact_value({"phone": 12.5}) == {"phone": 12.5}
+
+
 def test_nested_tool_results_are_walked_and_not_mutated():
     result = {
         "contacts": [

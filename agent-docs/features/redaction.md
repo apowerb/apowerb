@@ -34,7 +34,7 @@ None stored. The placeholder -> value table of a session lives in the worker's m
   - JSON repair of `output_schema` agents: `core/agent_helpers/callbacks.py` sends the broken answer back to the model;
   - mixed pipelines: redaction is per agent, and an agent without it sends the whole shared conversation; turn it on for every agent of the chain (they share one placeholder table per session);
   - images and files (`inline_data`, `file_data`): only text is redacted.
-- Not detected: names, postal addresses, IPs, national phone numbers outside France written without `+CC`, lowercase IBANs, cards written with dots.
+- Not detected: names, postal addresses, IPs, national phone numbers outside France written without `+CC`, a phone that lost its leading 0 in a spreadsheet (`612345678.0` in text; under a phone key it is hidden), lowercase IBANs, cards written with dots.
 - Not redacted: tool names and descriptions.
 - Open: a worker holding more than 1000 sessions may drop one between a model call and its tool call; the call is refused once, then the next model call rebuilds the table.
 

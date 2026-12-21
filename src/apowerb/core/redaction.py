@@ -376,6 +376,10 @@ class Redactor:
     def _redact_whole(self, kind: str, value: Any) -> Any:
         if kind not in self.types or isinstance(value, bool) or value is None:
             return None
+        # A column with an empty cell comes out of pandas as floats: under a
+        # phone (or secret) key, 612345678.0 is the number 612345678.
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
         if isinstance(value, (int, str)):
             text = str(value).strip()
             # Already redacted, in whole or in part: redacting the whole again
