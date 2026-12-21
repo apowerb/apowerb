@@ -158,7 +158,7 @@ async def workflow_webhook(token: str, request: Request):
 
     try:
         parsed = json.loads(raw_body) if raw_body else {}
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"Corps JSON invalide : {exc}"
         ) from exc
@@ -224,7 +224,7 @@ async def submit_form(
     raw_body = await _read_capped(request, MAX_BODY_BYTES)
     try:
         parsed = json.loads(raw_body) if raw_body else {}
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"Corps JSON invalide : {exc}"
         ) from exc

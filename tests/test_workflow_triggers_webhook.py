@@ -146,6 +146,20 @@ def test_non_object_body_is_wrapped_in_body_key(app_and_trigger, recorder):
     assert recorder.calls[0]["payload"] == {"body": [1, 2, 3]}
 
 
+def test_body_that_is_not_utf8_is_400(app_and_trigger, recorder):
+    client, make = app_and_trigger
+    _, token, _ = make()
+
+    r = client.post(
+        f"/api/hooks/workflows/{token}",
+        content='{"name": "caf\u00e9"}'.encode("latin-1"),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert r.status_code == 400
+    assert recorder.calls == []
+
+
 def test_unknown_token_is_opaque_404(app_and_trigger, recorder):
     client, _make = app_and_trigger
     r = client.post("/api/hooks/workflows/not-a-real-token", json={})
