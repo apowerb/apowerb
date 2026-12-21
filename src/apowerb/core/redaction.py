@@ -52,19 +52,21 @@ ALL_TYPES: tuple[str, ...] = ("email", "phone", "iban", "card", "secret")
 
 HASH_CHARS = 8
 
+# Every placeholder pattern below is built from ``ALL_TYPES``: a new type is
+# added there only, and the stream cannot miss its placeholders.
+_KIND_NAMES = tuple(kind.upper() for kind in ALL_TYPES)
+_HEX = frozenset("0123456789abcdef")
+
 # Any case: a model may echo ``[EMAIL_3f9a1c2b]`` as ``[EMAIL_3F9A1C2B]``,
 # which must still be restored, or refused, never passed on as text.
 PLACEHOLDER_RE = re.compile(
-    r"\[(?:EMAIL|PHONE|IBAN|CARD|SECRET)_[0-9a-f]{%d}\]" % HASH_CHARS,
+    r"\[(?:%s)_[0-9a-f]{%d}\]" % ("|".join(_KIND_NAMES), HASH_CHARS),
     re.IGNORECASE | re.ASCII,
 )
 
-# The longest placeholder, ``[SECRET_xxxxxxxx]``: a stream holds back at most
-# this many characters while it waits for a placeholder to complete.
-_MAX_PLACEHOLDER_LEN = len("[SECRET_]") + HASH_CHARS
-
-_KIND_NAMES = tuple(kind.upper() for kind in ALL_TYPES)
-_HEX = frozenset("0123456789abcdef")
+# The longest placeholder (``[SECRET_xxxxxxxx]`` today): a stream holds back
+# at most this many characters while it waits for a placeholder to complete.
+_MAX_PLACEHOLDER_LEN = len("[_]") + max(map(len, _KIND_NAMES)) + HASH_CHARS
 
 
 def _could_start_a_placeholder(tail: str) -> bool:
