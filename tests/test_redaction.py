@@ -203,6 +203,37 @@ def test_strict_restoring_refuses_a_placeholder_that_stands_for_nothing():
     assert error.value.placeholders == ["[EMAIL_00000000]"]
 
 
+@pytest.mark.parametrize("rewrite", [str.upper, str.lower])
+def test_a_placeholder_rewritten_in_another_case_is_still_a_placeholder(rewrite):
+    # A model may echo [EMAIL_3f9a1c2b] as [EMAIL_3F9A1C2B]: the tool must get
+    # the real value, and an unknown one must still be refused, never passed on.
+    redactor = _redactor()
+    token = redactor.redact_text("marie@acme.fr")
+    assert restore_value({"to": rewrite(token)}, redactor.mapping, strict=True) == {
+        "to": "marie@acme.fr"
+    }
+    with pytest.raises(UnknownPlaceholder):
+        restore_value({"to": rewrite("[EMAIL_0000abcd]")}, {}, strict=True)
+    stream = StreamRestorer(redactor.mapping)
+    cut = len(token) - 2  # the first chunk holds rewritten hex
+    out = stream.feed("to " + rewrite(token)[:cut]) + stream.feed(rewrite(token)[cut:])
+    assert out == "to marie@acme.fr"
+
+
+def test_strict_restoring_walks_lists():
+    # send_email(to=[...]): a placeholder in a list must not reach the tool.
+    redactor = _redactor()
+    token = redactor.redact_text("marie@acme.fr")
+    assert restore_value({"to": [token]}, redactor.mapping, strict=True) == {
+        "to": ["marie@acme.fr"]
+    }
+    with pytest.raises(UnknownPlaceholder) as error:
+        restore_value(
+            {"to": [token, "[EMAIL_00000000]"]}, redactor.mapping, strict=True
+        )
+    assert error.value.placeholders == ["[EMAIL_00000000]"]
+
+
 def test_lenient_restoring_leaves_an_unknown_placeholder_as_it_is():
     assert restore_text("see [EMAIL_00000000]", {}) == "see [EMAIL_00000000]"
 

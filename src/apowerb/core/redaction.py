@@ -52,19 +52,37 @@ ALL_TYPES: tuple[str, ...] = ("email", "phone", "iban", "card", "secret")
 
 HASH_CHARS = 8
 
+# Any case: a model may echo ``[EMAIL_3f9a1c2b]`` as ``[EMAIL_3F9A1C2B]``,
+# which must still be restored, or refused, never passed on as text.
 PLACEHOLDER_RE = re.compile(
-    r"\[(?:EMAIL|PHONE|IBAN|CARD|SECRET)_[0-9a-f]{%d}\]" % HASH_CHARS
+    r"\[(?:EMAIL|PHONE|IBAN|CARD|SECRET)_[0-9a-f]{%d}\]" % HASH_CHARS,
+    re.IGNORECASE | re.ASCII,
 )
 
 # The longest placeholder, ``[SECRET_xxxxxxxx]``: a stream holds back at most
 # this many characters while it waits for a placeholder to complete.
 _MAX_PLACEHOLDER_LEN = len("[SECRET_]") + HASH_CHARS
 
-# A text that ends with the start of a placeholder: ``[``, ``[EMA``,
-# ``[EMAIL_3f``...
-_PLACEHOLDER_PREFIX_RE = re.compile(
-    r"\[(?:[A-Z]{0,6}(?:_[0-9a-f]{0,%d})?)?$" % HASH_CHARS
-)
+_KIND_NAMES = tuple(kind.upper() for kind in ALL_TYPES)
+_HEX = frozenset("0123456789abcdef")
+
+
+def _could_start_a_placeholder(tail: str) -> bool:
+    """``tail`` (from a ``[``) may become a placeholder: ``[``, ``[ema``, ``[EMAIL_3F``...
+
+    Only the real type names, in any case: a model may change it, while
+    ``[x`` or ``[note`` is released at once.
+    """
+    kind, underscore, digest = tail[1:].partition("_")
+    kind = kind.upper()
+    if not underscore:
+        return any(name.startswith(kind) for name in _KIND_NAMES)
+    return (
+        kind in _KIND_NAMES
+        and len(digest) <= HASH_CHARS
+        and set(digest.lower()) <= _HEX
+    )
+
 
 # For an agent, a narrower list than bug reports use: in business data
 # ``code`` is a product or country code, ``key`` a dictionary key, ``session``
@@ -446,8 +464,10 @@ def restore_text(text: str, mapping: dict[str, str], *, strict: bool = False) ->
 
     def _swap(match: re.Match[str]) -> str:
         token = match.group(0)
-        if token in mapping:
-            return mapping[token]
+        kind, _, digest = token[1:-1].partition("_")
+        canonical = f"[{kind.upper()}_{digest.lower()}]"
+        if canonical in mapping:
+            return mapping[canonical]
         unknown.append(token)
         return token
 
@@ -501,7 +521,7 @@ class StreamRestorer:
         self._pending = ""
         start = text.rfind("[")
         if start != -1 and len(text) - start <= _MAX_PLACEHOLDER_LEN:
-            if _PLACEHOLDER_PREFIX_RE.fullmatch(text[start:]):
+            if _could_start_a_placeholder(text[start:]):
                 self._pending = text[start:]
                 text = text[:start]
         return restore_text(text, self._mapping)
