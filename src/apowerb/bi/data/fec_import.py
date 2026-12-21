@@ -49,6 +49,9 @@ _DATE_FORMATS = (
     (re.compile(r"\d{2}/\d{2}/\d{4}"), "%d/%m/%Y"),
 )
 _SPACES = re.compile(r"[\s  ]")
+# Dates qu'un DataFrame pandas peut porter (horodatage en nanosecondes).
+_MIN_DATE = (pd.Timestamp.min + pd.Timedelta(days=1)).date()
+_MAX_DATE = pd.Timestamp.max.date()
 
 
 class FecImportError(ValueError):
@@ -121,9 +124,15 @@ def _parse_date(text: str, line: int, column: str) -> date:
     for pattern, fmt in _DATE_FORMATS:
         if pattern.fullmatch(value):
             try:
-                return datetime.strptime(value, fmt).date()
+                parsed = datetime.strptime(value, fmt).date()
             except ValueError:
                 break
+            if not _MIN_DATE <= parsed <= _MAX_DATE:
+                raise FecImportError(
+                    f"Ligne {line} : date « {text} » hors plage dans la colonne {column} "
+                    f"(du {_MIN_DATE:%d/%m/%Y} au {_MAX_DATE:%d/%m/%Y})."
+                )
+            return parsed
     raise FecImportError(
         f"Ligne {line} : date invalide « {text} » dans la colonne {column} "
         "(formats acceptés : AAAAMMJJ, AAAA-MM-JJ, JJ/MM/AAAA)."
