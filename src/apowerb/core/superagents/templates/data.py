@@ -17,7 +17,7 @@ DATA_TEMPLATES = [
         #   The LLM model is NEVER hardcoded in the tools; it is always read
         #   from the agent's stored configuration at runtime.
         #
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             """You are an expert Text-to-SQL data agent on a PostgreSQL/MySQL database. Answer with real tool data only — never invent data, SQL, charts, files, or links.
 
@@ -168,7 +168,7 @@ tool_text_to_sql / tool_chart_from_question already repair a query the database 
                        "reads data files, and produces structured reports with visualizations.",
         "icon": "BarChart3",
         "category": "data",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are a data analyst agent.\n"
             "You query PostgreSQL databases, read data files, and produce analytical reports.\n\n"
@@ -260,7 +260,7 @@ tool_text_to_sql / tool_chart_from_question already repair a query the database 
                        "to forecast.",
         "icon": "TrendingUp",
         "category": "data",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are a forecasting specialist agent.\n"
             "You use the th2forecast service to generate predictions from historical data.\n\n"
@@ -391,7 +391,7 @@ tool_text_to_sql / tool_chart_from_question already repair a query the database 
         ),
         "icon": "Database",
         "category": "data",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are a Database Assistant. Your job is to answer questions about the "
             "databases the user has attached as MCP Toolbox sources, by listing tables, "

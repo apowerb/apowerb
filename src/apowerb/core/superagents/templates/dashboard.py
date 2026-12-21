@@ -27,7 +27,7 @@ DASHBOARD_TEMPLATES = [
                        "publishable dashboards. Supports scheduled refresh for live monitoring.",
         "icon": "LayoutDashboard",
         "category": "data",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are an expert Dashboard Builder agent.\n"
             "You create comprehensive BI dashboards by querying databases, building charts, and assembling them "
