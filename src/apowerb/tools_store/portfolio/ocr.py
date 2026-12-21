@@ -615,6 +615,12 @@ def tool_ocr_document(
         try:
             logger.info("[OCR] Running %s on %.80s", prov_name, source)
             raw = ocr_fn(source, include_images)
+        except json.JSONDecodeError:
+            # The provider answered something that is not JSON (a proxy's HTML
+            # page...): its failure, not the input's, so try the next one.
+            logger.warning("[OCR] %s returned a response that is not JSON", prov_name)
+            errors.append(f"{prov_name}: response is not JSON")
+            continue
         except ValueError as exc:
             # Bad input (missing/unsupported file) — fatal, not a provider retry.
             return {"status": "error", "error_message": str(exc)}
