@@ -228,16 +228,22 @@ def _scripted_model():
 
     from apowerb.memory.case_bank import HEADER
 
+    def must_match(pattern: str, message: str) -> re.Match[str]:
+        found = re.search(pattern, message)
+        if found is None:
+            raise ValueError(f"scripted model: no match for {pattern!r} in {message!r}")
+        return found
+
     def parse(message: str) -> dict:
-        number = re.search(r"n° (\S+)", message).group(1)
-        raw = re.search(r"montant de ([\d ]+,\d{2}) (\S+)", message)
+        number = must_match(r"n° (\S+)", message).group(1)
+        raw = must_match(r"montant de ([\d ]+,\d{2}) (\S+)", message)
         amount = float(raw.group(1).replace(" ", "").replace(",", "."))
         currency = "USD" if raw.group(2) in ("$", "USD") else "EUR"
         d = re.search(r"avant le (\d{2})/(\d{2})/(\d{4})", message)
         if d:
             due = f"{d.group(3)}-{d.group(2)}-{d.group(1)}"
         else:
-            d = re.search(r"avant le (\d{1,2}) (\w+) (\d{4})", message)
+            d = must_match(r"avant le (\d{1,2}) (\w+) (\d{4})", message)
             due = (
                 f"{d.group(3)}-{MONTHS.index(d.group(2)) + 1:02d}-{int(d.group(1)):02d}"
             )
