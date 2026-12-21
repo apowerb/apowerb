@@ -123,7 +123,7 @@ async def upload_file(
 
     # Sanitize filename
     filename = os.path.basename(file.filename)
-    if not filename:
+    if filename in ("", ".", ".."):
         raise HTTPException(status_code=400, detail="Invalid filename")
 
     try:
@@ -220,7 +220,7 @@ async def upload_complete(
     _validate_upload_id(body.upload_id)
 
     safe_filename = os.path.basename(body.filename)
-    if not safe_filename:
+    if safe_filename in ("", ".", ".."):
         raise HTTPException(status_code=400, detail="Invalid filename")
 
     chunk_dir = _contained_upload_path("_chunks", body.upload_id)
