@@ -270,6 +270,20 @@ def test_post_invalid_submission_is_rejected_before_launching(
     assert recorder.calls == []
 
 
+def test_post_body_that_is_not_utf8_is_400(app_and_trigger, recorder):
+    client, make = app_and_trigger
+    _, token = make()
+
+    r = client.post(
+        f"/api/hooks/forms/{token}",
+        content='{"email": "caf\u00e9@b.fr", "plan": "pro"}'.encode("latin-1"),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert r.status_code == 400
+    assert recorder.calls == []
+
+
 def test_post_unknown_token_is_opaque_404(app_and_trigger, recorder):
     client, _make = app_and_trigger
     r = client.post("/api/hooks/forms/not-a-real-token", json={})
