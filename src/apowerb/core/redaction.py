@@ -312,12 +312,19 @@ class Redactor:
 
     ``mapping`` (placeholder -> original value) is what restoring needs. It is
     filled as values are met; one placeholder keeps the first spelling seen.
+    Pass an existing ``mapping`` to keep filling it: the agents of one session
+    share theirs, whatever types each of them redacts.
     """
 
-    def __init__(self, key: bytes, types: Iterable[str] = ALL_TYPES) -> None:
+    def __init__(
+        self,
+        key: bytes,
+        types: Iterable[str] = ALL_TYPES,
+        mapping: Optional[dict[str, str]] = None,
+    ) -> None:
         self._key = key
         self.types = frozenset(types) & frozenset(ALL_TYPES)
-        self.mapping: dict[str, str] = {}
+        self.mapping: dict[str, str] = {} if mapping is None else mapping
 
     def placeholder(self, kind: str, value: str, *, exact: bool = False) -> str:
         """The placeholder of ``value``; ``exact`` hashes the spelling as it is.
