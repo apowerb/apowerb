@@ -4,7 +4,7 @@ from typing import Literal
 
 from apowerb.configs.th2logger import setup_logging
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 
@@ -450,6 +450,9 @@ class Settings(BaseSettings):
     workflow_suggest_model: str = ""
     workflow_suggest_timeout_s: float = 4.0
 
+    # ``/health/ready`` database probe budget (``HEALTH_DEPENDENCY_TIMEOUT_S``).
+    health_dependency_timeout_s: float = 2.0
+
     # Days a workflow run's stored trace is kept (RUN_TRACE_RETENTION_DAYS).
     # Kept as text on purpose: `core.run_main.trace_retention_days` parses it
     # and falls back to 30 days with a warning, rather than a bad value
@@ -732,6 +735,23 @@ class Settings(BaseSettings):
     # ``encrypt_legacy_integration_tokens()`` at boot.  Never enable in
     # production — the migration CLI must be invoked explicitly instead.
     encrypt_legacy_on_boot: bool = False
+
+    @field_validator("health_dependency_timeout_s", mode="before")
+    @classmethod
+    def _coerce_health_dependency_timeout_s(cls, value: object) -> float:
+        default = 2.0
+        if value is None or value == "":
+            return default
+        try:
+            if isinstance(value, str):
+                parsed = float(value)
+            elif isinstance(value, (int, float)):
+                parsed = float(value)
+            else:
+                return default
+        except (TypeError, ValueError):
+            return default
+        return parsed if parsed > 0 else default
 
     # ------------------------------------------------------------------ #
     # B8 — production refusals                                           #
