@@ -407,6 +407,26 @@ def test_agents_without_redaction_keep_their_callbacks_untouched(config):
     )
 
 
+@pytest.mark.parametrize("config", ["None", "null", ""])
+def test_a_config_stored_as_empty_text_is_no_config_and_no_warning(config, caplog):
+    # The other readers of ``guardrails_config`` in ``to_agent`` take these
+    # for "nothing set": so must redaction, without a false alarm.
+    caplog.set_level("WARNING")
+    assert _wire_redaction(config, "a", _before, _after, None) == (
+        _before,
+        _after,
+        None,
+    )
+    assert "not JSON" not in caplog.text
+
+
+@pytest.mark.parametrize("config", ["not json", "{broken"])
+def test_a_config_that_is_not_json_is_reported(config, caplog):
+    caplog.set_level("WARNING")
+    _wire_redaction(config, "a", _before, _after, None)
+    assert "not JSON" in caplog.text
+
+
 def test_redaction_runs_last_before_the_model_and_the_tool_first_after_the_model():
     blocked = create_before_tool_callback({"blocked_tools": ["delete_all"]})
     before_model, after_model, before_tool = _wire_redaction(

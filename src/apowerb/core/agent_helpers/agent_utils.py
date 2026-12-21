@@ -457,6 +457,10 @@ def _wire_redaction(
     """
     from apowerb.core.redaction import parse_redaction_config
 
+    # What the other readers of this column take for "nothing set"
+    # (``_guardrails_block``, the guardrails block of ``to_agent``).
+    if isinstance(guardrails_config, str) and guardrails_config in ("", "null", "None"):
+        guardrails_config = None
     if isinstance(guardrails_config, str):
         try:
             guardrails_config = json.loads(guardrails_config)
