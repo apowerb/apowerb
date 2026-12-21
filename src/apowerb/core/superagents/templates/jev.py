@@ -11,7 +11,7 @@ JEV_TEMPLATES = [
         "about instead of guessing, and turns the results into charts and dashboards.",
         "icon": "Scale",
         "category": "data",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_model_params": {"temperature": 0.1},
         "agent_instruction": (
             "You are a Decision Agent. You make many small, well-defined decisions over data — "

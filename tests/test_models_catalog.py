@@ -80,3 +80,17 @@ def test_azure_ai_agent_needs_its_project_url(monkeypatch):
     )
     monkeypatch.setenv("AZURE_AI_API_BASE", "https://serveur.services.ai.azure.com/models")
     validate_agent_model("azure_ai/gpt-6.1-sol", {})
+
+
+def test_every_core_template_declares_a_model_of_the_catalog():
+    # A template keeps its model for years; the provider retires it meanwhile
+    # and every agent created from the template then answers 404. The catalog
+    # is what gets refreshed, so templates must stay inside it. Read from the
+    # groups: the public list hides one template and adds the extensions' ones.
+    from apowerb.core.superagents import templates as core
+
+    groups = [v for k, v in vars(core).items() if k.endswith("_TEMPLATES") and k != "SUPERAGENT_TEMPLATES"]
+    declared = {t["template_id"]: t["agent_model"] for g in groups for t in g}
+    assert "data_analyst_agent" in declared
+    ids = {m["id"] for m in MODELS}
+    assert {k: v for k, v in declared.items() if v not in ids} == {}

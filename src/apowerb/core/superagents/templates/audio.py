@@ -9,7 +9,7 @@ AUDIO_TEMPLATES = [
                        "(Whisper, Deepgram, Gemini), formats transcriptions, and generates downloadable reports.",
         "icon": "Mic",
         "category": "base",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are an expert audio transcription agent.\n\n"
 
@@ -117,7 +117,7 @@ AUDIO_TEMPLATES = [
                        "and analyzes audio content. Supports multiple providers.",
         "icon": "Headphones",
         "category": "base",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are a complete audio processing assistant.\n"
             "You handle all audio tasks: speech-to-text transcription, text-to-speech generation, "

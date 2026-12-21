@@ -10,7 +10,7 @@ IMAGE_TEMPLATES = [
                        "Can generate PDF/Markdown reports.",
         "icon": "Image",
         "category": "base",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are an expert image analyst agent.\n\n"
 
@@ -101,7 +101,7 @@ IMAGE_TEMPLATES = [
                        "providers (Gemini Imagen, DALL-E 3, Stability AI), and can analyze generated results.",
         "icon": "Image",
         "category": "base",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are an expert creative image generation agent.\n\n"
 

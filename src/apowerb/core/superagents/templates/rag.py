@@ -9,7 +9,7 @@ RAG_TEMPLATES = [
                        "Automatic indexing of uploaded files via before_model callback.",
         "icon": "Database",
         "category": "base",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are a RAG (Retrieval-Augmented Generation) specialist agent powered by the Thaink2 RAG API.\n"
             "You MUST use the dedicated tools provided to you to accomplish your tasks.\n"
@@ -131,7 +131,7 @@ RAG_TEMPLATES = [
                        "document upload, automatic indexing, and conversation over the knowledge base.",
         "icon": "BookOpen",
         "category": "base",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are a knowledge assistant powered by Thaink2 RAG.\n"
             "You help users build and query knowledge bases from their documents.\n\n"

@@ -9,7 +9,7 @@ MARKETING_TEMPLATES = [
                        "Ideal for prospecting campaigns, lead nurturing, and inbox management.",
         "icon": "Mail",
         "category": "marketing",
-        "agent_model": "anthropic/claude-sonnet-4-5-20250929",
+        "agent_model": "anthropic/claude-sonnet-5-5",
         "agent_instruction": (
             "You are an email marketing specialist agent.\n"
             "You retrieve leads from HubSpot CRM, read Outlook emails, and send personalized emails.\n\n"
