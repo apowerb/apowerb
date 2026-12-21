@@ -364,6 +364,25 @@ class TestFilters:
         assert value_of(res, "k") == 4
         assert res.filters["plage"].label == "du 6 mars 2023 au 27 mars 2023"
 
+    async def test_date_range_filter_starts_at_from_on_timestamped_rows(self):
+        # hourly rows: a one-day range keeps that day's 24 hours, not the day before
+        data = pd.DataFrame({"heure": pd.date_range("2024-01-10", "2024-01-20", freq="h", inclusive="left"), "v": 1.0})
+        filters = [FilterSpec(id="plage", label="Plage", field="heure", type="date_range")]
+        source = dataset_source(measures=[MeasureSpec(name="n", label="N", expr="COUNT(*)")])
+        dash = build_dashboard({"k": kpi("n")}, source=source, filters=filters)
+        res = await compute(dash, data, plage={"from": "2024-01-15", "to": "2024-01-15"})
+        assert value_of(res, "k") == 24
+
+    async def test_date_range_previous_period_has_the_same_length(self):
+        # one row a day: the week before 15-21 Jan is 8-14 Jan, seven rows, not eight
+        data = pd.DataFrame({"jour": pd.date_range("2024-01-01", "2024-01-31", freq="D"), "v": 1.0})
+        filters = [FilterSpec(id="plage", label="Plage", field="jour", type="date_range")]
+        source = dataset_source(measures=[MeasureSpec(name="n", label="N", expr="COUNT(*)")])
+        dash = build_dashboard({"k": kpi("n", compare="previous_period")}, source=source, filters=filters)
+        res = await compute(dash, data, plage={"from": "2024-01-15", "to": "2024-01-21"})
+        assert value_of(res, "k") == 7
+        assert res.components["k"].value.delta == 0
+
     async def test_filter_not_applied_to_source_without_field(self):
         filters = [FilterSpec(id="zone", label="Zone", field="zone", type="select")]
         res = await compute(build_dashboard({"n": kpi("n")}, filters=filters), zone="Nord")
