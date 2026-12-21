@@ -22,7 +22,7 @@ An agent configured for it sends its model provider placeholders (`[EMAIL_3f9a1c
 9. The user reads real values: `after_model` restores the model's text and tool-call arguments, chunk by chunk when streamed (`StreamRestorer`).
 10. A tool result going back to the model is never restored: a prompt cannot get a value back by asking for it encoded (by absence: only `create_redaction_before_tool_callback` and `create_redaction_after_model_callback` restore; not tested directly).
 11. Order in `to_agent`: redaction is last before the model and the tool (a guardrail refusal or a blocked tool answers first), first after the model (guardrails and usage recording read real text) (`_wire_redaction`).
-12. No `ENCRYPT_KEY` (or one under 16 bytes) or no session: the model call is refused, not sent unredacted, and the user sees the refusal as the answer (`create_redaction_before_model_callback`, `session_key`).
+12. No `ENCRYPT_KEY` (or one under 16 bytes), no session, or an instruction of a shape it cannot redact: the model call is refused, not sent unredacted, and the user sees the refusal as the answer (`create_redaction_before_model_callback`, `session_key`).
 
 ## States and transitions
 None stored. The placeholder -> value table of a session lives in the worker's memory (`_SessionMappings`, 1000 sessions), rebuilt from the request on every model call.

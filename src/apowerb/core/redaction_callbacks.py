@@ -143,6 +143,10 @@ def _redact_part(part: types.Part, redactor: Redactor) -> None:
         )
 
 
+class _UnknownInstructionShape(TypeError):
+    """An instruction this module cannot redact: refuse, never send it as is."""
+
+
 def _redact_instruction(llm_request: LlmRequest, redactor: Redactor) -> None:
     config = llm_request.config
     instruction = getattr(config, "system_instruction", None) if config else None
@@ -168,7 +172,7 @@ def _redacted_instruction(instruction: Any, redactor: Redactor) -> Any:
         return content
     if isinstance(instruction, list):
         return [_redacted_instruction(item, redactor) for item in instruction]
-    return instruction
+    raise _UnknownInstructionShape(type(instruction).__name__)
 
 
 def create_redaction_before_model_callback(
@@ -202,7 +206,18 @@ def create_redaction_before_model_callback(
         for content in llm_request.contents or []:
             for part in content.parts or []:
                 _redact_part(part, redactor)
-        _redact_instruction(llm_request, redactor)
+        try:
+            _redact_instruction(llm_request, redactor)
+        except _UnknownInstructionShape as shape:
+            logger.error(
+                "[REDACTION] instruction of shape %s cannot be redacted: "
+                "the model call is refused",
+                shape,
+            )
+            return _refusal(
+                "Redaction is enabled but this agent's instruction has a shape "
+                "it cannot redact."
+            )
         return None
 
     return before_model_callback

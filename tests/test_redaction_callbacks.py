@@ -439,6 +439,25 @@ def test_every_shape_of_instruction_is_redacted(instruction):
     assert BOSS not in str(request.config.system_instruction)
 
 
+@pytest.mark.parametrize(
+    "instruction",
+    [
+        {"parts": [{"text": f"Report to {BOSS}."}]},
+        [f"Report to {BOSS}.", {"text": BOSS}],
+    ],
+)
+def test_an_instruction_of_an_unknown_shape_refuses_the_model_call(instruction):
+    # Not a shape it can redact: refused, rather than sent as it is.
+    request = LlmRequest(config=types.GenerateContentConfig())
+    request.config.system_instruction = instruction  # past validation
+    callback = create_redaction_before_model_callback(
+        RedactionConfig(frozenset(ALL_TYPES))
+    )
+    refusal = callback(callback_context=_context(), llm_request=request)
+    assert refusal is not None
+    assert BOSS not in refusal.content.parts[0].text
+
+
 # ---------------------------------------------------------------------------
 # Through to_agent, with the rest of its chain
 # ---------------------------------------------------------------------------
