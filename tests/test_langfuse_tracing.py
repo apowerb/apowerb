@@ -198,8 +198,10 @@ class TestNoDoubleCountedModelCalls:
         tracker = langfuse_tracing._CallLlmTracker()
         call_llm = _span("gcp.vertex.agent", name="call_llm", span_id=10)
         child = _span(
-            "gcp.vertex.agent", name="generate_content gemini-2.5-flash",
-            span_id=11, parent_id=10,
+            "gcp.vertex.agent",
+            name="generate_content gemini-2.5-flash",
+            span_id=11,
+            parent_id=10,
         )
         tracker.on_start(call_llm)
         assert should_export(child) is False
@@ -211,8 +213,10 @@ class TestNoDoubleCountedModelCalls:
         # ADK plans to remove call_llm; the generation must not vanish then.
         should_export = self._filter(monkeypatch)
         child = _span(
-            "gcp.vertex.agent", name="generate_content gemini-2.5-flash",
-            span_id=21, parent_id=20,
+            "gcp.vertex.agent",
+            name="generate_content gemini-2.5-flash",
+            span_id=21,
+            parent_id=20,
         )
         assert should_export(child) is True
 
@@ -325,9 +329,22 @@ class TestRunIdentity:
             events = langfuse_tracing._wrap_run_async(run)(
                 object(), user_id="u", session_id="s"
             )
-            first = await anext(events)
+            first = await events.__anext__()
             await events.aclose()
             return first
 
         assert asyncio.run(first_only()) == 0
         assert closed == [True]
+
+    def test_a_failing_run_guard_does_not_stop_the_run(self, monkeypatch):
+        _configure(monkeypatch)
+        _fake_sdk(monkeypatch)
+        langfuse_tracing.enable_langfuse_tracing()
+
+        def boom():
+            raise RuntimeError("no tracer")
+
+        monkeypatch.setattr("opentelemetry.trace.get_current_span", boom)
+        run_async = langfuse_tracing._wrap_run_async(_fake_run_async)
+        events = _collect(run_async, user_id="u-1", session_id="s-1")
+        assert [event[0] for event in events] == [0, 1]
