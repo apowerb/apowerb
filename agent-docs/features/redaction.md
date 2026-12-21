@@ -25,7 +25,7 @@ An agent configured for it sends its model provider placeholders (`[EMAIL_3f9a1c
 12. No `ENCRYPT_KEY` (or one under 16 bytes), no session, or an instruction of a shape it cannot redact: the model call is refused, not sent unredacted, and the user sees the refusal as the answer (`create_redaction_before_model_callback`, `session_key`).
 
 ## States and transitions
-None stored. The placeholder -> value table of a session lives in the worker's memory (`_SessionMappings`, 1000 sessions), rebuilt from the request on every model call.
+None stored. The placeholder -> value table of a session lives in the worker's memory (`_MAPPINGS`, 1000 sessions), rebuilt from the request on every model call.
 
 ## Functional edge cases
 - Handled: placeholder split across streamed chunks; card followed by its expiry date; IBAN followed by a word; two values sharing 8 hex characters (the next 8 are used); 1 MB tool results (linear time).

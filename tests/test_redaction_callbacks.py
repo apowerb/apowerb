@@ -29,6 +29,7 @@ from apowerb.core.agent_helpers.agent_utils import _wire_redaction
 from apowerb.core.guardrails import create_before_tool_callback
 from apowerb.core.redaction import PLACEHOLDER_RE, RedactionConfig, ALL_TYPES
 from apowerb.core.redaction_callbacks import (
+    _BoundedLru,
     create_redaction_after_model_callback,
     create_redaction_before_model_callback,
     create_redaction_before_tool_callback,
@@ -47,6 +48,14 @@ def _server_secret(monkeypatch):
     monkeypatch.setattr(
         redaction_callbacks, "_server_secret", lambda: "server-secret-for-tests"
     )
+
+
+@pytest.fixture(autouse=True)
+def _fresh_tables(monkeypatch):
+    # The module keeps its tables for the life of the process: each test gets
+    # its own, so none depends on what an earlier one left behind.
+    monkeypatch.setattr(redaction_callbacks, "_MAPPINGS", _BoundedLru(10))
+    monkeypatch.setattr(redaction_callbacks, "_STREAMS", _BoundedLru(10))
 
 
 def _request_text(llm_request) -> str:
@@ -323,11 +332,54 @@ def test_without_a_session_the_model_call_is_refused():
 
 
 def test_restoring_the_answer_lets_the_callbacks_after_it_run():
-    callback = create_redaction_after_model_callback()
-    response = LlmResponse(
-        content=types.Content(role="model", parts=[types.Part(text="ok")])
+    # Restored in place and None returned: ADK stops at the first callback
+    # that returns something, and guardrails and usage recording come after.
+    context = _context()
+    request = LlmRequest(
+        contents=[types.Content(role="user", parts=[types.Part(text=EMAIL)])]
     )
-    assert callback(callback_context=_context(), llm_response=response) is None
+    create_redaction_before_model_callback(RedactionConfig(frozenset(ALL_TYPES)))(
+        callback_context=context, llm_request=request
+    )
+    placeholder = PLACEHOLDER_RE.search(_request_text(request)).group(0)
+    response = LlmResponse(
+        content=types.Content(
+            role="model", parts=[types.Part(text=f"Sent to {placeholder}.")]
+        )
+    )
+    callback = create_redaction_after_model_callback()
+    assert callback(callback_context=context, llm_response=response) is None
+    assert response.content.parts[0].text == f"Sent to {EMAIL}."
+
+
+def test_the_tables_drop_their_least_recently_used_entry_when_full():
+    table = _BoundedLru(2)
+    table.get("a", dict)["x"] = "kept"
+    table.get("b", dict)
+    table.get("a", dict)  # "a" used again: "b" is now the oldest
+    table.get("c", dict)
+    assert list(table) == ["a", "c"]
+    assert table.get("a", dict) == {"x": "kept"}
+    table.pop("a")
+    table.pop("missing")
+    assert list(table) == ["c"]
+
+
+def test_a_stream_in_use_is_not_the_one_dropped_when_the_table_is_full():
+    # Ten streams fit (``_fresh_tables``). The oldest is still being written:
+    # what it holds back must reach its user.
+    after = create_redaction_after_model_callback()
+    oldest = _context(invocation_id="i-oldest")
+    after(callback_context=oldest, llm_response=_chunk("see [EMA"))
+    for n in range(9):
+        after(
+            callback_context=_context(invocation_id=f"i-{n}"), llm_response=_chunk("[")
+        )
+    after(callback_context=oldest, llm_response=_chunk("IL_"))
+    after(callback_context=_context(invocation_id="i-new"), llm_response=_chunk("["))
+    end = _chunk("x")
+    after(callback_context=oldest, llm_response=end)
+    assert end.content.parts[0].text == "[EMAIL_x"
 
 
 # ---------------------------------------------------------------------------

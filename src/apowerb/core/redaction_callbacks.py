@@ -29,7 +29,7 @@ Two things to know about ADK (2.14):
   editing them in place reaches the tool and leaves the stored call alone.
 
 The placeholder -> value table of a session lives in this process only
-(``_SessionMappings``): it is rebuilt from the request on every model call,
+(``_MAPPINGS``): it is rebuilt from the request on every model call,
 and a run's callbacks all execute in the process that runs it. Real values are
 never written anywhere new.
 """
@@ -39,7 +39,7 @@ from __future__ import annotations
 import threading
 from collections import OrderedDict
 from logging import getLogger
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Generic, Hashable, Iterator, Optional, TypeVar
 
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.models import LlmRequest, LlmResponse
@@ -66,32 +66,50 @@ _MAX_SESSIONS = 1000
 _MAX_STREAMS = 1000
 
 
-class _SessionMappings:
-    """placeholder -> value, per session, the least recently used dropped first."""
+_K = TypeVar("_K", bound=Hashable)
+_V = TypeVar("_V")
 
-    def __init__(self, max_sessions: int = _MAX_SESSIONS) -> None:
-        self._max = max_sessions
+
+class _BoundedLru(Generic[_K, _V]):
+    """A thread-safe table that drops its least recently used entry when full."""
+
+    def __init__(self, max_size: int) -> None:
+        self._max = max_size
         self._lock = threading.Lock()
-        self._mappings: OrderedDict[str, dict[str, str]] = OrderedDict()
+        self._entries: OrderedDict[_K, _V] = OrderedDict()
 
-    def get(self, session_id: str) -> dict[str, str]:
+    def get(self, key: _K, create: Callable[[], _V]) -> _V:
+        """The entry of ``key``, created by ``create`` when there is none."""
         with self._lock:
-            mapping = self._mappings.get(session_id)
-            if mapping is None:
-                mapping = {}
-                self._mappings[session_id] = mapping
-                while len(self._mappings) > self._max:
-                    self._mappings.popitem(last=False)
+            entry = self._entries.get(key)
+            if entry is None:
+                entry = create()
+                self._entries[key] = entry
+                while len(self._entries) > self._max:
+                    self._entries.popitem(last=False)
             else:
-                self._mappings.move_to_end(session_id)
-            return mapping
+                self._entries.move_to_end(key)
+            return entry
+
+    def pop(self, key: _K) -> None:
+        with self._lock:
+            self._entries.pop(key, None)
+
+    def __iter__(self) -> Iterator[_K]:
+        # A copy: other threads may add or drop entries while the caller loops.
+        with self._lock:
+            return iter(list(self._entries))
 
 
-_MAPPINGS = _SessionMappings()
+# placeholder -> value, per session.
+_MAPPINGS: _BoundedLru[str, dict[str, str]] = _BoundedLru(_MAX_SESSIONS)
 
 # One restorer per streamed model answer, keyed by (session, invocation, agent).
-_STREAMS: OrderedDict[tuple[str, str, str], StreamRestorer] = OrderedDict()
-_STREAMS_LOCK = threading.Lock()
+_STREAMS: _BoundedLru[tuple[str, str, str], StreamRestorer] = _BoundedLru(_MAX_STREAMS)
+
+
+def _mapping(session_id: str) -> dict[str, str]:
+    return _MAPPINGS.get(session_id, dict)
 
 
 def _session_id(context: Any) -> Optional[str]:
@@ -204,7 +222,7 @@ def create_redaction_before_model_callback(
         # A new model call: what an earlier stream held back (one cut short by
         # an error, with no final response) must not open this answer.
         _end_stream(_stream_key(callback_context, session_id))
-        redactor = Redactor(key, config.types, _MAPPINGS.get(session_id))
+        redactor = Redactor(key, config.types, _mapping(session_id))
         for content in llm_request.contents or []:
             for part in content.parts or []:
                 _redact_part(part, redactor)
@@ -232,7 +250,7 @@ def create_redaction_before_tool_callback() -> Callable[..., Optional[dict]]:
         *, tool: Any, args: dict, tool_context: Any
     ) -> Optional[dict]:
         session_id = _session_id(tool_context)
-        mapping = _MAPPINGS.get(session_id) if session_id else {}
+        mapping = _mapping(session_id) if session_id else {}
         try:
             restored = restore_value(args, mapping, strict=True)
         except UnknownPlaceholder as error:
@@ -257,19 +275,6 @@ def create_redaction_before_tool_callback() -> Callable[..., Optional[dict]]:
     return before_tool_callback
 
 
-def _stream_restorer(
-    key: tuple[str, str, str], mapping: dict[str, str]
-) -> StreamRestorer:
-    with _STREAMS_LOCK:
-        restorer = _STREAMS.get(key)
-        if restorer is None:
-            restorer = StreamRestorer(mapping)
-            _STREAMS[key] = restorer
-            while len(_STREAMS) > _MAX_STREAMS:
-                _STREAMS.popitem(last=False)
-        return restorer
-
-
 def _stream_key(context: Any, session_id: str) -> tuple[str, str, str]:
     """One stream per model call: same session, run and agent."""
     return (
@@ -280,8 +285,7 @@ def _stream_key(context: Any, session_id: str) -> tuple[str, str, str]:
 
 
 def _end_stream(key: tuple[str, str, str]) -> None:
-    with _STREAMS_LOCK:
-        _STREAMS.pop(key, None)
+    _STREAMS.pop(key)
 
 
 def create_redaction_after_model_callback() -> Callable[..., None]:
@@ -305,10 +309,10 @@ def create_redaction_after_model_callback() -> Callable[..., None]:
         content = llm_response.content
         if content is None or not content.parts:
             return None
-        mapping = _MAPPINGS.get(session_id)
+        mapping = _mapping(session_id)
         if llm_response.partial:
             # A chunk: a placeholder may be split with the next one.
-            restorer = _stream_restorer(stream_key, mapping)
+            restorer = _STREAMS.get(stream_key, lambda: StreamRestorer(mapping))
             for part in content.parts:
                 if part.text:
                     part.text = restorer.feed(part.text)
