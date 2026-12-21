@@ -279,7 +279,7 @@ def _resolve_range(spec: FilterSpec, raw: Any, having: set[str], lang: str | Non
     elif isinstance(raw, (list, tuple)) and len(raw) == 2:
         start, end = raw
     lo, hi = _to_ts(start), _to_ts(end)
-    lo_excl = lo - pd.Timedelta(days=1) if lo is not None else None
+    lo_excl = lo - pd.Timedelta(microseconds=1) if lo is not None else None
     hi_incl = hi + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1) if hi is not None else None
     en = lang == "en"
     if lo is not None and hi is not None:
