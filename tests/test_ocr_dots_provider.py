@@ -193,6 +193,24 @@ class TestRefusedSources:
         assert result["provider_used"] == "Mistral Document OCR"
         post.assert_called_once()
 
+    def test_reply_that_is_not_json_falls_back_to_the_next_provider(self, monkeypatch, png):
+        # A proxy in front of the server answering 200 with an HTML page is a
+        # provider failure, not a bad file: auto must still try Mistral.
+        monkeypatch.setenv("MISTRAL_OCR_API_KEY", "fake-key")
+        html = httpx.Response(
+            200,
+            text="<html><body>Sign in</body></html>",
+            request=httpx.Request("POST", BASE + "/chat/completions"),
+        )
+        mistral = MagicMock()
+        mistral.raise_for_status.return_value = None
+        mistral.json.return_value = {"model": "m", "pages": [{"index": 0, "markdown": "ok"}]}
+        with patch("httpx.post", side_effect=[html, mistral]) as post:
+            result = ocr_trusted_file(png)
+        assert result["status"] == "success", result
+        assert result["provider_used"] == "Mistral Document OCR"
+        assert post.call_count == 2
+
 
 class TestNoSecretInErrors:
     SECRET = "vllm-very-secret-value"
