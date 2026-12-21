@@ -400,15 +400,37 @@ class Redactor:
             value = int(value)
         if isinstance(value, (int, str)):
             text = str(value).strip()
-            # Already redacted, in whole or in part: redacting the whole again
-            # would hide the placeholders it holds.
-            if not text or PLACEHOLDER_RE.search(text):
+            if not text:
                 return None
+            if PLACEHOLDER_RE.search(text):
+                # Already redacted, in whole or in part: redacting the whole
+                # again would hide the placeholders it holds. Under a secret
+                # key, what lies between them is hidden still: a placeholder
+                # must not shield the rest of a password.
+                return (
+                    self._redact_between_placeholders(text)
+                    if kind == "secret"
+                    else None
+                )
             # Under a phone key, "N/A" or "-" is not a number to hide.
             if kind == "phone" and len(re.sub(r"\D", "", text)) < 6:
                 return None
             return self.placeholder(kind, text)
         return None
+
+    def _redact_between_placeholders(self, text: str) -> Optional[str]:
+        pieces: list[str] = []
+        previous = 0
+        for match in PLACEHOLDER_RE.finditer(text):
+            pieces.append(self._secret_piece(text[previous : match.start()]))
+            pieces.append(match.group(0))
+            previous = match.end()
+        pieces.append(self._secret_piece(text[previous:]))
+        redacted = "".join(pieces)
+        return None if redacted == text else redacted
+
+    def _secret_piece(self, piece: str) -> str:
+        return self.placeholder("secret", piece) if piece.strip() else piece
 
     def redact_value(self, value: Any, key: Optional[str] = None) -> Any:
         """A redacted copy of a JSON-like value; ``key`` is the one holding it.

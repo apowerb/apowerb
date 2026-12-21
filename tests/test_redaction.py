@@ -128,6 +128,19 @@ def test_a_phone_read_as_a_decimal_by_pandas_is_still_hidden():
     assert redactor.redact_value({"phone": 12.5}) == {"phone": 12.5}
 
 
+def test_a_placeholder_does_not_shield_the_rest_of_a_secret():
+    # A placeholder in a password must not leave the text around it in clear.
+    redactor = _redactor()
+    redacted = redactor.redact_value({"password": "[SECRET_deadbeef]hunter2 x"})
+    assert "hunter2" not in redacted["password"]
+    assert redacted["password"].startswith("[SECRET_deadbeef][SECRET_")
+    assert restore_value(redacted, redactor.mapping) == {
+        "password": "[SECRET_deadbeef]hunter2 x"
+    }
+    # Already redacted, it stays as it is.
+    assert redactor.redact_value(redacted) == redacted
+
+
 def test_nested_tool_results_are_walked_and_not_mutated():
     result = {
         "contacts": [
