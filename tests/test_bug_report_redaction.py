@@ -68,6 +68,19 @@ def test_un_nom_sensible_hors_prefixe_est_couvert():
     assert out == f"pwd={REDACTED}"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "mysql --password=xxxxxx -h db",
+        "-password: xxxxxx",
+        "1password=xxxxxx",
+    ],
+)
+def test_a_name_after_a_dash_or_a_digit_still_loses_its_value(text):
+    # A command line pasted in a report: ``--password=...`` is a password.
+    assert "xxxxxx" not in redact_text(text)
+
+
 def test_url_le_chemin_reste_la_valeur_sensible_part():
     """Le chemin dit OÙ le bug s'est produit : c'est la première chose à lire."""
     out = redact_url("https://app.io/oauth/callback?code=xxxxxx&state=xyz&page=2")

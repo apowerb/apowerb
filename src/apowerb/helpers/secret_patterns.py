@@ -67,8 +67,13 @@ TOKEN_SHAPES = (
 
 # ``key=value`` and ``"key": "value"`` in free text. The name is captured so it
 # can be kept; only the value goes.
+#
+# The 64-character cap keeps the scan linear in a long identifier; the
+# lookbehind saves up to 64 rescans per character. A name may start after
+# ``-`` or a digit: ``--password=...`` on a command line is a password.
 ASSIGNMENT = re.compile(
-    r"""(?P<key>[A-Za-z_][A-Za-z0-9_-]*)     # name
+    r"""(?<![A-Za-z_])
+        (?P<key>[A-Za-z_][A-Za-z0-9_-]{0,63}) # name
         (?P<sep>\s*[=:]\s*)                  # = or :
         (?P<quote>["']?)                     # optional quote
         (?P<value>[^\s"'&,;}]{1,4096})       # value
