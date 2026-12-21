@@ -195,6 +195,9 @@ def create_redaction_before_model_callback(
                 "Redaction is enabled but the server has no ENCRYPT_KEY to derive "
                 "placeholders from."
             )
+        # A new model call: what an earlier stream held back (one cut short by
+        # an error, with no final response) must not open this answer.
+        _end_stream(_stream_key(callback_context, session_id))
         redactor = Redactor(key, config.types, _MAPPINGS.get(session_id))
         for content in llm_request.contents or []:
             for part in content.parts or []:
@@ -250,6 +253,15 @@ def _stream_restorer(
         return restorer
 
 
+def _stream_key(context: Any, session_id: str) -> tuple[str, str, str]:
+    """One stream per model call: same session, run and agent."""
+    return (
+        session_id,
+        str(getattr(context, "invocation_id", "")),
+        str(getattr(context, "agent_name", "")),
+    )
+
+
 def _end_stream(key: tuple[str, str, str]) -> None:
     with _STREAMS_LOCK:
         _STREAMS.pop(key, None)
@@ -265,18 +277,18 @@ def create_redaction_after_model_callback() -> Callable[..., None]:
     def after_model_callback(
         *, callback_context: CallbackContext, llm_response: LlmResponse
     ) -> None:
-        content = llm_response.content
-        if content is None or not content.parts:
-            return None
         session_id = _session_id(callback_context)
         if session_id is None:
             return None
+        stream_key = _stream_key(callback_context, session_id)
+        if not llm_response.partial:
+            # The whole answer, or an empty one (an error, a block): the
+            # stream, if any, is over either way.
+            _end_stream(stream_key)
+        content = llm_response.content
+        if content is None or not content.parts:
+            return None
         mapping = _MAPPINGS.get(session_id)
-        stream_key = (
-            session_id,
-            str(getattr(callback_context, "invocation_id", "")),
-            str(getattr(callback_context, "agent_name", "")),
-        )
         if llm_response.partial:
             # A chunk: a placeholder may be split with the next one.
             restorer = _stream_restorer(stream_key, mapping)
@@ -284,8 +296,7 @@ def create_redaction_after_model_callback() -> Callable[..., None]:
                 if part.text:
                     part.text = restorer.feed(part.text)
             return None
-        # The whole answer: restored at once, the stream (if any) is over.
-        _end_stream(stream_key)
+        # The whole answer: restored at once.
         for part in content.parts:
             if part.text:
                 part.text = restore_text(part.text, mapping)

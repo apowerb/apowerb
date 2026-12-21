@@ -210,6 +210,36 @@ def _context(session_id="s-unit", invocation_id="i-1"):
     )
 
 
+def _chunk(text, partial=True):
+    return LlmResponse(
+        content=types.Content(role="model", parts=[types.Part(text=text)]),
+        partial=partial,
+    )
+
+
+@pytest.mark.parametrize("ending", ["empty final response", "next model call"])
+def test_a_stream_cut_short_leaves_nothing_for_the_next_one(ending):
+    # A stream held back "[EMA" (a placeholder may be split), then ended with
+    # an error or a block: no final text. The next answer must not start with
+    # the leftover.
+    context = _context(session_id=f"s-cut-{ending}")
+    after = create_redaction_after_model_callback()
+    after(callback_context=context, llm_response=_chunk("see [EMA"))
+    if ending == "empty final response":
+        after(
+            callback_context=context,
+            llm_response=LlmResponse(content=None, partial=False),
+        )
+    else:
+        create_redaction_before_model_callback(RedactionConfig(frozenset(ALL_TYPES)))(
+            callback_context=context,
+            llm_request=LlmRequest(contents=[]),
+        )
+    hello = _chunk("Hello")
+    after(callback_context=context, llm_response=hello)
+    assert hello.content.parts[0].text == "Hello"
+
+
 def test_session_objects_shared_with_the_request_are_never_edited():
     # ADK copies each part, but not the args and responses they point to
     # (``_copy_content_for_request``). The parts below play the session's.
