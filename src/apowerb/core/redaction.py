@@ -42,9 +42,14 @@ import hmac
 import re
 from dataclasses import dataclass
 from logging import getLogger
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Iterator, Optional
 
-from apowerb.helpers.secret_patterns import ASSIGNMENT, SENSITIVE_KEYS, TOKEN_SHAPES
+from apowerb.helpers.secret_patterns import (
+    ASSIGNMENT,
+    SENSITIVE_KEYS,
+    TOKEN_SHAPES,
+    normalize_key,
+)
 
 logger = getLogger(__name__)
 
@@ -67,6 +72,11 @@ PLACEHOLDER_RE = re.compile(
 # The longest placeholder (``[SECRET_xxxxxxxx]`` today): a stream holds back
 # at most this many characters while it waits for a placeholder to complete.
 _MAX_PLACEHOLDER_LEN = len("[_]") + max(map(len, _KIND_NAMES)) + HASH_CHARS
+
+# Below this, a server secret is too weak to keep placeholders unguessable.
+_MIN_SECRET_BYTES = 16
+# Under a phone key, fewer digits than this is "N/A", "-" or an extension.
+_MIN_PHONE_DIGITS = 6
 
 
 def _could_start_a_placeholder(tail: str) -> bool:
@@ -149,13 +159,14 @@ _IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})
 _CARD_RE = re.compile(r"(?<![\d])\d(?:[ -]?\d){12,18}(?![\d])")
 
 
-def _normalized_key(key: str) -> str:
+def _letters_only(key: str) -> str:
+    """``X-Api-Key`` -> ``xapikey``: how the suffix and phone lists compare keys."""
     return re.sub(r"[^a-z]", "", key.lower())
 
 
-def is_phone_key(key: str) -> bool:
+def _is_phone_key(key: str) -> bool:
     """Whether a value held under ``key`` is a phone number."""
-    normalized = _normalized_key(key)
+    normalized = _letters_only(key)
     if normalized.endswith("s"):
         normalized = normalized[:-1]
     if normalized in _NOT_PHONE_KEYS:
@@ -163,11 +174,11 @@ def is_phone_key(key: str) -> bool:
     return normalized in _PHONE_KEYS or normalized.endswith("phone")
 
 
-def is_secret_key(key: str) -> bool:
+def _is_secret_key(key: str) -> bool:
     """Whether a value held under ``key`` is a credential."""
-    if key.strip().lower().lstrip("-") in SECRET_KEYS:
+    if normalize_key(key) in SECRET_KEYS:
         return True
-    return _normalized_key(key).endswith(_SECRET_KEY_SUFFIXES)
+    return _letters_only(key).endswith(_SECRET_KEY_SUFFIXES)
 
 
 def _iban_is_valid(compact: str) -> bool:
@@ -246,42 +257,44 @@ class _Span:
     value: str
 
 
-def _detect(text: str, types: frozenset[str]) -> list[_Span]:
-    spans: list[_Span] = []
-    if "secret" in types:
-        for pattern in TOKEN_SHAPES:
-            for match in pattern.finditer(text):
-                spans.append(
-                    _Span(match.start(), match.end(), "secret", match.group(0))
-                )
-        for match in ASSIGNMENT.finditer(text):
-            if is_secret_key(match.group("key")):
-                spans.append(
-                    _Span(
-                        match.start("value"),
-                        match.end("value"),
-                        "secret",
-                        match.group("value"),
-                    )
-                )
-    if "email" in types:
-        for match in _EMAIL_RE.finditer(text):
-            spans.append(_Span(match.start(), match.end(), "email", match.group(0)))
-    for kind, pattern, is_valid in (
-        ("iban", _IBAN_RE, _is_iban),
-        ("card", _CARD_RE, _is_card),
-    ):
-        if kind not in types:
-            continue
+def _matches(text: str, kind: str, *patterns: re.Pattern[str]) -> Iterator[_Span]:
+    for pattern in patterns:
         for match in pattern.finditer(text):
-            end = _valid_prefix_end(text, match.start(), match.end(), is_valid)
-            if end is not None:
-                spans.append(_Span(match.start(), end, kind, text[match.start() : end]))
-    if "phone" in types:
-        for pattern in (_PHONE_INTL_RE, _PHONE_FR_RE):
-            for match in pattern.finditer(text):
-                spans.append(_Span(match.start(), match.end(), "phone", match.group(0)))
-    return spans
+            yield _Span(match.start(), match.end(), kind, match.group(0))
+
+
+def _find_secrets(text: str) -> Iterator[_Span]:
+    yield from _matches(text, "secret", *TOKEN_SHAPES)
+    for match in ASSIGNMENT.finditer(text):
+        if _is_secret_key(match.group("key")):
+            yield _Span(
+                match.start("value"), match.end("value"), "secret", match.group("value")
+            )
+
+
+def _find_checked(
+    text: str, kind: str, pattern: re.Pattern[str], is_valid: Callable[[str], bool]
+) -> Iterator[_Span]:
+    """Matches cut back to their longest valid prefix (see ``_valid_prefix_end``)."""
+    for match in pattern.finditer(text):
+        end = _valid_prefix_end(text, match.start(), match.end(), is_valid)
+        if end is not None:
+            yield _Span(match.start(), end, kind, text[match.start() : end])
+
+
+# One finder per type. The order matters when two spans start and end at the
+# same place: the first one found is kept.
+_FINDERS: tuple[tuple[str, Callable[[str], Iterable[_Span]]], ...] = (
+    ("secret", _find_secrets),
+    ("email", lambda text: _matches(text, "email", _EMAIL_RE)),
+    ("iban", lambda text: _find_checked(text, "iban", _IBAN_RE, _is_iban)),
+    ("card", lambda text: _find_checked(text, "card", _CARD_RE, _is_card)),
+    ("phone", lambda text: _matches(text, "phone", _PHONE_INTL_RE, _PHONE_FR_RE)),
+)
+
+
+def _detect(text: str, types: frozenset[str]) -> list[_Span]:
+    return [span for kind, find in _FINDERS if kind in types for span in find(text)]
 
 
 def _without_overlaps(
@@ -327,11 +340,34 @@ def session_key(secret: str | bytes, session_id: str) -> bytes:
     guessed values and recognise them behind their placeholders.
     """
     raw = secret.encode() if isinstance(secret, str) else secret
-    if len(raw) < 16:
-        raise ValueError("redaction needs a server secret of at least 16 bytes")
+    if len(raw) < _MIN_SECRET_BYTES:
+        raise ValueError(
+            f"redaction needs a server secret of at least {_MIN_SECRET_BYTES} bytes"
+        )
     return hmac.new(
         raw, b"apowerb-redaction:" + session_id.encode(), hashlib.sha256
     ).digest()
+
+
+def _as_text(value: Any) -> Optional[str]:
+    """A scalar as the text to hide, or None when it is not one."""
+    if isinstance(value, bool) or value is None:
+        return None
+    # A column with an empty cell comes out of pandas as floats: under a phone
+    # (or secret) key, 612345678.0 is the number 612345678.
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, (int, str)):
+        return str(value).strip()
+    return None
+
+
+# Keys that tell what their value is, the secret first: ``phone_password``
+# holds a password.
+_KEYED_KINDS: tuple[tuple[Callable[[str], bool], str], ...] = (
+    (_is_secret_key, "secret"),
+    (_is_phone_key, "phone"),
+)
 
 
 class Redactor:
@@ -393,32 +429,21 @@ class Redactor:
         pieces.append(text[previous:])
         return "".join(pieces)
 
-    def _redact_whole(self, kind: str, value: Any) -> Any:
-        if kind not in self.types or isinstance(value, bool) or value is None:
+    def _redact_whole(self, kind: str, value: Any) -> Optional[str]:
+        """``value`` as one placeholder, or None when it is not one to hide."""
+        text = _as_text(value) if kind in self.types else None
+        if not text:
             return None
-        # A column with an empty cell comes out of pandas as floats: under a
-        # phone (or secret) key, 612345678.0 is the number 612345678.
-        if isinstance(value, float) and value.is_integer():
-            value = int(value)
-        if isinstance(value, (int, str)):
-            text = str(value).strip()
-            if not text:
-                return None
-            if PLACEHOLDER_RE.search(text):
-                # Already redacted, in whole or in part: redacting the whole
-                # again would hide the placeholders it holds. Under a secret
-                # key, what lies between them is hidden still: a placeholder
-                # must not shield the rest of a password.
-                return (
-                    self._redact_between_placeholders(text)
-                    if kind == "secret"
-                    else None
-                )
-            # Under a phone key, "N/A" or "-" is not a number to hide.
-            if kind == "phone" and len(re.sub(r"\D", "", text)) < 6:
-                return None
-            return self.placeholder(kind, text)
-        return None
+        if PLACEHOLDER_RE.search(text):
+            # Already redacted, in whole or in part: redacting the whole again
+            # would hide the placeholders it holds. Under a secret key, what
+            # lies between them is hidden still: a placeholder must not shield
+            # the rest of a password.
+            return self._redact_between_placeholders(text) if kind == "secret" else None
+        # Under a phone key, "N/A" or "-" is not a number to hide.
+        if kind == "phone" and len(re.sub(r"\D", "", text)) < _MIN_PHONE_DIGITS:
+            return None
+        return self.placeholder(kind, text)
 
     def _redact_between_placeholders(self, text: str) -> Optional[str]:
         pieces: list[str] = []
@@ -434,32 +459,41 @@ class Redactor:
     def _secret_piece(self, piece: str) -> str:
         return self.placeholder("secret", piece) if piece.strip() else piece
 
+    def _redact_keyed(self, value: Any, key: str) -> Optional[str]:
+        """``value`` as one placeholder when ``key`` tells what it is."""
+        for is_kind_key, kind in _KEYED_KINDS:
+            if is_kind_key(key):
+                whole = self._redact_whole(kind, value)
+                if whole is not None:
+                    return whole
+        return None
+
+    def _redact_dict(self, value: dict) -> dict:
+        # Keys are redacted with their exact spelling: ``A@X.FR`` and
+        # ``a@x.fr`` as two keys of one dict must stay two keys.
+        redacted = {}
+        for key, item in value.items():
+            if isinstance(key, str):
+                # The key first: a value spelling it otherwise shares its placeholder.
+                redacted_key = self.redact_text(key, exact=True)
+                redacted[redacted_key] = self.redact_value(item, key)
+            else:
+                redacted[key] = self.redact_value(item)
+        return redacted
+
     def redact_value(self, value: Any, key: Optional[str] = None) -> Any:
         """A redacted copy of a JSON-like value; ``key`` is the one holding it.
 
         The key matters: under ``phone`` any number is a phone, under
         ``password`` any string is a secret.
         """
-        if key is not None:
-            if is_secret_key(key):
-                whole = self._redact_whole("secret", value)
-                if whole is not None:
-                    return whole
-            if is_phone_key(key):
-                whole = self._redact_whole("phone", value)
-                if whole is not None:
-                    return whole
+        whole = self._redact_keyed(value, key) if key is not None else None
+        if whole is not None:
+            return whole
         if isinstance(value, str):
             return self.redact_text(value)
         if isinstance(value, dict):
-            # Keys are redacted with their exact spelling: ``A@X.FR`` and
-            # ``a@x.fr`` as two keys of one dict must stay two keys.
-            return {
-                (self.redact_text(k, exact=True) if isinstance(k, str) else k): (
-                    self.redact_value(v, k if isinstance(k, str) else None)
-                )
-                for k, v in value.items()
-            }
+            return self._redact_dict(value)
         if isinstance(value, (list, tuple)):
             # A list keeps the key that holds it: ``{"phones": [...]}``.
             return [self.redact_value(item, key) for item in value]
@@ -551,7 +585,12 @@ class StreamRestorer:
         return restore_text(text, self._mapping)
 
     def flush(self) -> str:
-        """What is still held back, once no chunk will follow."""
+        """What is still held back, once no chunk will follow.
+
+        The ADK callbacks never call it: the final, non-partial response
+        carries the whole text and is restored at once, so nothing held back
+        is lost.
+        """
         text, self._pending = self._pending, ""
         return restore_text(text, self._mapping)
 
@@ -579,25 +618,37 @@ def parse_redaction_config(guardrails_config: Any) -> Optional[RedactionConfig]:
                 "[REDACTION] malformed config %r: every type is redacted", entry
             )
         return RedactionConfig(frozenset(ALL_TYPES))
-    enabled = entry.get("enabled", True)
-    if enabled is False or (
-        isinstance(enabled, str) and enabled.strip().lower() == "false"
-    ):
+    if _is_disabled(entry.get("enabled", True)):
         return None
-    types = entry.get("types")
+    return RedactionConfig(_parse_types(entry.get("types")))
+
+
+def _is_disabled(enabled: Any) -> bool:
+    """Only an explicit false turns it off; anything else keeps it on."""
+    return enabled is False or (
+        isinstance(enabled, str) and enabled.strip().lower() == "false"
+    )
+
+
+def _is_known_type(name: Any) -> bool:
+    return isinstance(name, str) and name in ALL_TYPES
+
+
+def _parse_types(types: Any) -> frozenset[str]:
+    """The known types listed, or every type when the list is absent or useless."""
     if types is None:
-        return RedactionConfig(frozenset(ALL_TYPES))
+        return frozenset(ALL_TYPES)
     if not isinstance(types, list):
         logger.warning("[REDACTION] malformed types %r: every type is redacted", types)
-        return RedactionConfig(frozenset(ALL_TYPES))
-    known = frozenset(t for t in types if isinstance(t, str) and t in ALL_TYPES)
-    unknown = [t for t in types if not (isinstance(t, str) and t in ALL_TYPES)]
+        return frozenset(ALL_TYPES)
+    known = frozenset(t for t in types if _is_known_type(t))
+    unknown = [t for t in types if not _is_known_type(t)]
     if unknown:
         logger.warning("[REDACTION] unknown types %r ignored", unknown)
     if not known:
         logger.warning("[REDACTION] no known type in %r: every type is redacted", types)
-        return RedactionConfig(frozenset(ALL_TYPES))
-    return RedactionConfig(known)
+        return frozenset(ALL_TYPES)
+    return known
 
 
 __all__ = [
@@ -607,8 +658,6 @@ __all__ = [
     "Redactor",
     "StreamRestorer",
     "UnknownPlaceholder",
-    "is_phone_key",
-    "is_secret_key",
     "parse_redaction_config",
     "restore_text",
     "restore_value",

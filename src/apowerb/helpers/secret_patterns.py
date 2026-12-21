@@ -82,9 +82,20 @@ ASSIGNMENT = re.compile(
 )
 
 
+def normalize_key(name: str) -> str:
+    """A key as the lists above spell it: ``" --Password"`` -> ``"password"``."""
+    return name.strip().lower().lstrip("-")
+
+
 def is_sensitive_key(name: str) -> bool:
     """Whether the value held under ``name`` is a secret."""
-    return name.strip().lower().lstrip("-") in SENSITIVE_KEYS
+    return normalize_key(name) in SENSITIVE_KEYS
 
 
-__all__ = ["ASSIGNMENT", "SENSITIVE_KEYS", "TOKEN_SHAPES", "is_sensitive_key"]
+__all__ = [
+    "ASSIGNMENT",
+    "SENSITIVE_KEYS",
+    "TOKEN_SHAPES",
+    "is_sensitive_key",
+    "normalize_key",
+]

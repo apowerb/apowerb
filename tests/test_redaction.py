@@ -409,6 +409,12 @@ def test_two_spellings_as_dict_keys_stay_two_keys():
     }
 
 
+def test_a_key_and_its_value_in_two_spellings_share_one_placeholder():
+    redactor = _redactor()
+    redacted = redactor.redact_value({"marie@acme.fr": "Marie@Acme.fr"})
+    assert list(redacted) == list(redacted.values())
+
+
 def test_a_placeholder_collision_never_restores_the_wrong_value():
     redactor = _redactor()
     taken = redactor.redact_text("marie@acme.fr")

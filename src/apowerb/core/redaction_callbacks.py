@@ -150,14 +150,15 @@ class _UnknownInstructionShape(TypeError):
 def _redact_instruction(llm_request: LlmRequest, redactor: Redactor) -> None:
     config = llm_request.config
     instruction = getattr(config, "system_instruction", None) if config else None
-    if config is None or instruction is None:
+    if instruction is None:
         return
     # ADK sets a string today; the other shapes genai accepts are covered so a
     # change upstream does not send an instruction unredacted.
-    config.system_instruction = _redacted_instruction(instruction, redactor)
+    config.system_instruction = _instruction_copy(instruction, redactor)
 
 
-def _redacted_instruction(instruction: Any, redactor: Redactor) -> Any:
+def _instruction_copy(instruction: Any, redactor: Redactor) -> Any:
+    """A redacted copy of an instruction of any shape genai accepts."""
     if isinstance(instruction, str):
         return redactor.redact_text(instruction)
     if isinstance(instruction, types.Part):
@@ -167,11 +168,11 @@ def _redacted_instruction(instruction: Any, redactor: Redactor) -> Any:
     if isinstance(instruction, types.Content):
         content = instruction.model_copy()
         content.parts = [
-            _redacted_instruction(part, redactor) for part in instruction.parts or []
+            _instruction_copy(part, redactor) for part in instruction.parts or []
         ]
         return content
     if isinstance(instruction, list):
-        return [_redacted_instruction(item, redactor) for item in instruction]
+        return [_instruction_copy(item, redactor) for item in instruction]
     raise _UnknownInstructionShape(type(instruction).__name__)
 
 
@@ -193,7 +194,8 @@ def create_redaction_before_model_callback(
             key = session_key(_server_secret(), session_id)
         except (RuntimeError, ValueError):
             logger.error(
-                "[REDACTION] ENCRYPT_KEY is missing: the model call is refused"
+                "[REDACTION] ENCRYPT_KEY is missing or too short: "
+                "the model call is refused"
             )
             return _refusal(
                 "Redaction is enabled but the server has no ENCRYPT_KEY to derive "
