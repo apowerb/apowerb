@@ -891,11 +891,10 @@ async def fire_schedule_trigger(row: dict, *, now: datetime) -> bool:
 
         final = run_main.get_run(run_id, owner_id=row["owner_id"])
         final_status = (final or {}).get("status", "error")
-        _update_trigger_row(
-            workflow_id,
-            last_status=final_status,
-            next_run_at=_iso_or_none(compute_next_run(cfg, after=now)),
-        )
+        # ``next_run_at`` a déjà avancé à la réservation ci-dessus et a pu
+        # bouger depuis (créneaux sautés pendant ce run, nouveau cron/``at``
+        # synchronisé par une édition) : on n'y touche pas.
+        _update_trigger_row(workflow_id, last_status=final_status)
 
     task.add_done_callback(_on_done)
     return True
