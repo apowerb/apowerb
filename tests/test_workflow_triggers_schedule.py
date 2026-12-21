@@ -266,3 +266,93 @@ async def test_tick_ignores_a_trigger_that_is_not_yet_due():
 
     due = wt.due_schedule_triggers(datetime(2026, 3, 1, tzinfo=timezone.utc))
     assert wid not in {r["workflow_id"] for r in due}
+
+
+# --- fin d'un run : l'échéance n'est pas ramenée en arrière ------------------
+
+
+class _LongRun:
+    """Un run qui tourne jusqu'à ``finish()`` ; ``get_run`` lit son statut."""
+
+    def __init__(self, monkeypatch):
+        self.calls = []
+        self.tasks = []
+        self.status = "running"
+        self._done = asyncio.Event()
+        monkeypatch.setattr(wt, "launch_triggered_run", self)
+        monkeypatch.setattr(
+            "apowerb.core.run_main.get_run",
+            lambda run_id, owner_id: {"status": self.status},
+        )
+
+    async def __call__(self, *, workflow_id, owner_id, kind, detail, payload):
+        self.calls.append(payload)
+        task = asyncio.create_task(self._done.wait())
+        self.tasks.append(task)
+        return f"run-long-{len(self.calls)}", task
+
+    async def finish(self):
+        self.status = "success"
+        self._done.set()
+        await self.tasks[-1]
+        await _settle()
+
+
+def _utc(hour, minute):
+    return datetime(2026, 3, 1, hour, minute, tzinfo=timezone.utc)
+
+
+async def test_a_long_run_does_not_bring_back_the_slots_it_skipped(monkeypatch):
+    # */5 : le run lancé à 12:00 dure jusqu'à 12:12. Les créneaux 12:05 et
+    # 12:10 tombent pendant le run et sont sautés (garde de chevauchement).
+    # Sa fin ne doit pas ramener l'échéance sur 12:05, déjà consommé : le
+    # tick suivant relancerait aussitôt, hors planning.
+    wid = await _publish_schedule("*/5 * * * *")
+    _set_row(wid, next_run_at=_utc(11, 55).isoformat())
+    run = _LongRun(monkeypatch)
+
+    assert await flow_scheduler.tick_once(now=_utc(12, 0)) == 1
+    assert await flow_scheduler.tick_once(now=_utc(12, 5)) == 0
+    assert await flow_scheduler.tick_once(now=_utc(12, 10)) == 0
+    assert _row(wid)["next_run_at"] == _utc(12, 15).isoformat()
+
+    await run.finish()
+
+    row = _row(wid)
+    assert row["last_status"] == "success"
+    assert row["next_run_at"] == _utc(12, 15).isoformat()
+    assert await flow_scheduler.tick_once(now=_utc(12, 12)) == 0
+    assert len(run.calls) == 1
+
+
+async def test_the_end_of_a_run_keeps_an_at_edited_while_it_ran(monkeypatch):
+    # Un trigger ``at`` déclenché, puis reprogrammé pendant son run : la fin
+    # du run ne doit pas effacer la nouvelle échéance avec l'ancienne config.
+    wf = wm.create_workflow(
+        owner_id=ALICE, name="W", graph=_schedule_graph(at="2099-01-01T00:00:00+00:00")
+    )
+    wf = wm.update_workflow(
+        wf["workflow_id"],
+        owner_id=ALICE,
+        expected_version=wf["version"],
+        status="published",
+    )
+    wid = wf["workflow_id"]
+    run = _LongRun(monkeypatch)
+
+    fire_at = datetime(2099, 1, 1, 0, 0, 30, tzinfo=timezone.utc)
+    assert await flow_scheduler.tick_once(now=fire_at) == 1
+    assert _row(wid)["next_run_at"] is None
+
+    wm.update_workflow(
+        wid,
+        owner_id=ALICE,
+        expected_version=wf["version"],
+        graph=_schedule_graph(at="2099-06-01T00:00:00+00:00"),
+    )
+    rescheduled = datetime(2099, 6, 1, tzinfo=timezone.utc).isoformat()
+    assert _row(wid)["next_run_at"] == rescheduled
+
+    await run.finish()
+
+    assert _row(wid)["next_run_at"] == rescheduled
