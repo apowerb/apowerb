@@ -166,6 +166,15 @@ class TestParse:
         with pytest.raises(FecImportError, match=r"(?i)ligne 2"):
             parse_fec(_fec(rows=rows).encode("utf-8"))
 
+    @pytest.mark.parametrize("raw", ["99991231", "10240131"])
+    def test_date_out_of_pandas_range_reports_line_number(self, raw):
+        # Date bien formée mais hors de la plage d'un horodatage pandas (1677-2262) :
+        # erreur de ligne, pas OutOfBoundsDatetime.
+        rows = [r[:] for r in ROWS]
+        rows[1][14] = raw
+        with pytest.raises(FecImportError, match=r"(?i)ligne 3.*datelet"):
+            parse_fec(_fec(rows=rows).encode("utf-8"))
+
     def test_no_data_rows(self):
         with pytest.raises(FecImportError):
             parse_fec(_fec(rows=[]).encode("utf-8"))
@@ -263,6 +272,14 @@ class TestUpload:
     def test_malformed_fec_is_a_400_with_line(self, client):
         rows = [r[:] for r in ROWS]
         rows[1] = rows[1][:10]
+        resp = _post(client, "fec.txt", _fec(rows=rows).encode("utf-8"))
+        assert resp.status_code == 400
+        assert "ligne 3" in resp.json()["detail"].lower()
+        client.save.assert_not_awaited()
+
+    def test_out_of_range_date_is_a_400_with_line(self, client):
+        rows = [r[:] for r in ROWS]
+        rows[1][14] = "99991231"
         resp = _post(client, "fec.txt", _fec(rows=rows).encode("utf-8"))
         assert resp.status_code == 400
         assert "ligne 3" in resp.json()["detail"].lower()
