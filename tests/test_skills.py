@@ -1,8 +1,10 @@
 """Comprehensive tests for the skills module: schema, router, and loader."""
 
+import io
 import json
 import pathlib
 import textwrap
+import zipfile
 from collections import namedtuple
 from datetime import datetime
 from unittest.mock import MagicMock, patch
@@ -827,3 +829,54 @@ class TestListAllSkills:
 
         # Should still return portfolio skills (empty in this case) without crashing
         assert isinstance(result, list)
+
+
+class TestImportSkill:
+    """POST /api/skills/import rejects malformed uploads with 400, not 500."""
+
+    def test_import_json_non_object_is_400(self, client):
+        resp = client.post(
+            "/api/skills/import",
+            files={"file": ("skill.json", b"[]", "application/json")},
+        )
+        assert resp.status_code == 400
+        assert "object" in resp.json()["detail"].lower()
+
+    def test_import_zip_non_utf8_skill_md_is_400(self, client):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("SKILL.md", "caf\xe9".encode("latin-1"))
+        resp = client.post(
+            "/api/skills/import",
+            files={"file": ("skill.zip", buf.getvalue(), "application/zip")},
+        )
+        assert resp.status_code == 400
+
+    def test_import_zip_non_utf8_reference_is_400(self, client):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("SKILL.md", "---\nname: demo\n---\nbody")
+            zf.writestr("references/logo.png", b"\x89PNG\r\n\x1a\n\xff\xfe")
+        resp = client.post(
+            "/api/skills/import",
+            files={"file": ("skill.zip", buf.getvalue(), "application/zip")},
+        )
+        assert resp.status_code == 400
+
+    def test_import_valid_json_still_succeeds(self, client):
+        mock_conn = MagicMock()
+        mock_conn.execute.return_value.scalar_one.return_value = 7
+        client._mock_store.engine.begin.return_value.__enter__ = MagicMock(
+            return_value=mock_conn
+        )
+        client._mock_store.engine.begin.return_value.__exit__ = MagicMock(
+            return_value=False
+        )
+        resp = client.post(
+            "/api/skills/import",
+            files={
+                "file": ("skill.json", b'{"skill_name": "demo"}', "application/json")
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.json()["skill_id"] == 7
