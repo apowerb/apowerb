@@ -154,6 +154,11 @@ async def import_skill(
         except (json.JSONDecodeError, ValueError):
             raise HTTPException(status_code=400, detail="Invalid JSON file.")
 
+        if not isinstance(data, dict):
+            raise HTTPException(
+                status_code=400, detail="JSON file must contain an object."
+            )
+
         skill_name = data.get("skill_name")
         description = data.get("description", "")
         instructions = data.get("instructions", "")
@@ -193,7 +198,14 @@ async def import_skill(
             else ""
         )
 
-        content = zf.read(skill_md_entry).decode("utf-8")
+        try:
+            content = zf.read(skill_md_entry).decode("utf-8")
+        except (UnicodeDecodeError, zipfile.BadZipFile):
+            zf.close()
+            raise HTTPException(
+                status_code=400,
+                detail="ZIP file contains an unreadable SKILL.md file.",
+            )
         skill_name = ""
         description = ""
         instructions = content
@@ -220,7 +232,14 @@ async def import_skill(
         for entry in zf.namelist():
             if entry.startswith(refs_prefix) and not entry.endswith("/"):
                 ref_name = entry[len(refs_prefix):]
-                references[ref_name] = zf.read(entry).decode("utf-8")
+                try:
+                    references[ref_name] = zf.read(entry).decode("utf-8")
+                except (UnicodeDecodeError, zipfile.BadZipFile):
+                    zf.close()
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"ZIP file contains an unreadable reference '{ref_name}'.",
+                    )
 
         assets = {}
         is_public = False
