@@ -114,8 +114,21 @@ def test_a_password_given_as_a_command_line_option_is_hidden():
         '{"db_password": "hunter2xyz"}',
         '{"password": "a \\"quoted\\" hunter2xyz"}',
         'password="hunter2xyz',
+        "ValueError: password: secret: hunter2xyz",
+        "missing field 'password': api_key: hunter2xyz",
+        'password: "api_key": "hunter2xyz"',
     ],
-    ids=["log-level", "url", "nested-option", "json", "escaped-quotes", "cut-short"],
+    ids=[
+        "log-level",
+        "url",
+        "nested-option",
+        "json",
+        "escaped-quotes",
+        "cut-short",
+        "secret-name-after-another",
+        "quoted-name-then-another",
+        "quoted-name-after-another",
+    ],
 )
 def test_a_secret_is_found_wherever_its_name_stands(text):
     redactor = _redactor()

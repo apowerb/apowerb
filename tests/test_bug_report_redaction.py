@@ -97,6 +97,32 @@ def test_a_harmless_name_in_front_does_not_hide_a_secret(text):
 @pytest.mark.parametrize(
     "text",
     [
+        "ValueError: password: secret: xxxxxx",
+        "missing field 'password': api_key: xxxxxx",
+        "token: api_key: xxxxxx",
+        "token= password =  --password: xxxxxx",
+        'password: auth =  --password="xxxxxx"',
+        'password: "api_key": "xxxxxx"',
+        "token: 'api_key': xxxxxx",
+    ],
+)
+def test_a_secret_name_after_another_does_not_hide_the_value(text):
+    # The second name is not the first one's value: masking it would let
+    # the secret after it through.
+    assert "xxxxxx" not in redact_text(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["password: http://user:pw@host", '{"password": "user:pw", "a": 1}'],
+)
+def test_a_secret_whose_value_looks_like_a_name_is_still_masked(text):
+    assert "user:pw" not in redact_text(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
         '{"password": "xxxxxx", "user": "alice"}',
         "{'password': 'xxxxxx', 'user': 'alice'}",
         '{"password": "two xxxxxx, words", "user": "alice"}',

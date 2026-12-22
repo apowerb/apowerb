@@ -80,6 +80,9 @@ _NAME = re.compile(
     re.VERBOSE,
 )
 
+# What may stand before a name that follows another: a quote, dashes.
+_NAME_LEAD = re.compile(r"""(?:\\?["'])?-*""")
+
 # A value in quotes goes up to the closing one, spaces included.
 _QUOTED_VALUE = re.compile(
     r"""(?P<quote>\\?["'])
@@ -111,6 +114,13 @@ def find_assigned_secrets(
     for name in _NAME.finditer(text):
         # ``password=ab=cd``: ``ab`` is part of the value, not a name.
         if name.start() < end or not is_secret_name(name.group("name")):
+            continue
+        # ``password: api_key: ...``: ``api_key:`` is the next secret name,
+        # not this one's value, even quoted or behind dashes
+        # (``'api_key':``, ``--password=``). Taking it would mask the name and
+        # let the secret after it through; the next round masks that one.
+        following = _NAME.match(text, _NAME_LEAD.match(text, name.end()).end())
+        if following is not None and is_secret_name(following.group("name")):
             continue
         value = _QUOTED_VALUE.match(text, name.end()) or _BARE_VALUE.match(
             text, name.end()
