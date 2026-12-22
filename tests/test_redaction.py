@@ -111,8 +111,11 @@ def test_a_password_given_as_a_command_line_option_is_hidden():
         "ERROR: password=hunter2xyz",
         "url=https://h/?token=hunter2xyz",
         "--env=DB_PASSWORD=hunter2xyz",
+        '{"db_password": "hunter2xyz"}',
+        '{"password": "a \\"quoted\\" hunter2xyz"}',
+        'password="hunter2xyz',
     ],
-    ids=["log-level", "url", "nested-option"],
+    ids=["log-level", "url", "nested-option", "json", "escaped-quotes", "cut-short"],
 )
 def test_a_secret_is_found_wherever_its_name_stands(text):
     redactor = _redactor()
@@ -126,6 +129,12 @@ def test_a_secret_holding_an_equals_sign_is_hidden_whole():
     redactor = _redactor()
     redactor.redact_text("password=ab=cd")
     assert list(redactor.mapping.values()) == ["ab=cd"]
+
+
+def test_json_text_keeps_its_shape():
+    # An object under a secret name is not a value: its brace must stay.
+    text = '{"token": {"count": 5}, "password": "", "code": "FR"}'
+    assert _redactor().redact_text(text) == text
 
 
 def test_business_codes_are_not_mistaken_for_secrets():
@@ -464,6 +473,7 @@ _MEGABYTE_INPUTS = {
     "names-and-digits": "a1" * 500_000,
     "assignments": "a:" * 500_000,
     "secret-names": "password:" * 110_000,
+    "open-quotes": "password=\"'" * 90_000,
     "names-then-spaces": ("a-" * 32 + " " * 4000) * 250,
 }
 

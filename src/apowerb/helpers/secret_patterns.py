@@ -66,7 +66,8 @@ TOKEN_SHAPES = (
     re.compile(r"\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}", re.IGNORECASE),
 )
 
-# The name and separator of ``name=value`` and ``name: value``.
+# The name and separator of ``name=value``, ``name: value`` and
+# ``"name": "value"``, the last also as JSON held in a JSON string (``\"``).
 #
 # The 64-character cap keeps the scan linear in a long identifier; the
 # lookbehind saves up to 64 rescans per character. A name may start after
@@ -74,14 +75,25 @@ TOKEN_SHAPES = (
 _NAME = re.compile(
     r"""(?<![A-Za-z_])
         (?P<name>[A-Za-z_][A-Za-z0-9_-]{0,63})
+        (?:\\?["'])?                         # end of a quoted name
         \s*[=:]\s*""",
     re.VERBOSE,
 )
 
-_VALUE = re.compile(
-    r"""(?P<quote>["']?)                     # optional quote
-        (?P<value>[^\s"'&,;}]{1,4096})
+# A value in quotes goes up to the closing one, spaces included.
+_QUOTED_VALUE = re.compile(
+    r"""(?P<quote>\\?["'])
+        (?P<value>(?:(?!(?P=quote))(?:\\.|[^\\\n])){1,4096})
         (?P=quote)""",
+    re.VERBOSE,
+)
+
+# Any other value is one word, also after a quote that never closes (a text
+# cut short). The brackets of a JSON object or list are not a value.
+_BARE_VALUE = re.compile(
+    r"""(?:\\?["'])?
+        (?!\\["'] | [\[\]{}]+(?:[\s"'\\&,;]|$))
+        (?P<value>[^\s"'&,;}]{1,4096})""",
     re.VERBOSE,
 )
 
@@ -100,7 +112,9 @@ def find_assigned_secrets(
         # ``password=ab=cd``: ``ab`` is part of the value, not a name.
         if name.start() < end or not is_secret_name(name.group("name")):
             continue
-        value = _VALUE.match(text, name.end())
+        value = _QUOTED_VALUE.match(text, name.end()) or _BARE_VALUE.match(
+            text, name.end()
+        )
         if value is not None:
             end = value.end("value")
             yield value.span("value")

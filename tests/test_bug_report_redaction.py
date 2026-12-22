@@ -94,6 +94,22 @@ def test_a_harmless_name_in_front_does_not_hide_a_secret(text):
     assert "xxxxxx" not in redact_text(text)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"password": "xxxxxx", "user": "alice"}',
+        "{'password': 'xxxxxx', 'user': 'alice'}",
+        '{"password": "two xxxxxx, words", "user": "alice"}',
+        r"{\"password\": \"xxxxxx\", \"user\": \"alice\"}",
+    ],
+    ids=["json", "python-dict", "spaces-in-value", "json-inside-json"],
+)
+def test_json_pasted_as_text_loses_its_secrets_only(text):
+    out = redact_text(text)
+    assert "xxxxxx" not in out and "words" not in out
+    assert "password" in out and "alice" in out
+
+
 def test_url_le_chemin_reste_la_valeur_sensible_part():
     """Le chemin dit OÙ le bug s'est produit : c'est la première chose à lire."""
     out = redact_url("https://app.io/oauth/callback?code=xxxxxx&state=xyz&page=2")
