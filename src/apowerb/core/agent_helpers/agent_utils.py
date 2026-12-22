@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from typing import Any
 
 from google.adk.agents import LlmAgent, SequentialAgent, ParallelAgent, LoopAgent
 from google.adk.tools import load_memory
@@ -427,6 +428,70 @@ def sanitize_tool_response(tool, args, tool_context, tool_response):
     if isinstance(tool_response, dict):
         return cleaned
     return {"result": cleaned}
+
+
+def _as_callback_list(callback: Any) -> list:
+    if callback is None:
+        return []
+    if isinstance(callback, list):
+        return list(callback)
+    return [callback]
+
+
+def _wire_redaction(
+    guardrails_config: Any,
+    agent_name: str,
+    before_model_cb: Any,
+    after_model_cb: Any,
+    before_tool_cb: Any,
+) -> tuple[Any, Any, Any]:
+    """Add the redaction callbacks when the agent's guardrails turn it on.
+
+    ADK runs a list of callbacks in order and stops at the first that returns
+    something. Redaction goes last before the model and before the tool (a
+    blocked tool or a guardrail refusal still answers first), and first after
+    the model, where its callback returns nothing and the others still run.
+
+    Kept at module level, outside ``to_agent``, so the wiring can be tested
+    without building an agent.
+    """
+    from apowerb.core.redaction import parse_redaction_config
+
+    # What the other readers of this column take for "nothing set"
+    # (``_guardrails_block``, the guardrails block of ``to_agent``).
+    if isinstance(guardrails_config, str) and guardrails_config in ("", "null", "None"):
+        guardrails_config = None
+    if isinstance(guardrails_config, str):
+        try:
+            guardrails_config = json.loads(guardrails_config)
+        except json.JSONDecodeError:
+            # Nothing can be read from it, redaction included: say so.
+            logger.warning(
+                "[TO_AGENT] guardrails_config of %s is not JSON: no redaction",
+                agent_name,
+            )
+            guardrails_config = None
+    config = parse_redaction_config(guardrails_config)
+    if config is None:
+        return before_model_cb, after_model_cb, before_tool_cb
+
+    from apowerb.core.redaction_callbacks import (
+        create_redaction_after_model_callback,
+        create_redaction_before_model_callback,
+        create_redaction_before_tool_callback,
+    )
+
+    logger.info(
+        "[TO_AGENT] Redaction on for %s: %s",
+        agent_name,
+        ", ".join(sorted(config.types)),
+    )
+    return (
+        _as_callback_list(before_model_cb)
+        + [create_redaction_before_model_callback(config)],
+        [create_redaction_after_model_callback()] + _as_callback_list(after_model_cb),
+        _as_callback_list(before_tool_cb) + [create_redaction_before_tool_callback()],
+    )
 
 
 def to_agent(agent_name: str) -> LlmAgent:
@@ -1121,6 +1186,18 @@ def to_agent(agent_name: str) -> LlmAgent:
                 before_model_cb = [before_model_cb, _case_cb]
             else:
                 before_model_cb = _case_cb
+
+        # Feature: redaction -- personal data and secrets leave for the model
+        # provider as placeholders (apowerb.core.redaction_callbacks). Last
+        # before the model, so what RAG and the case bank add is redacted too;
+        # first after it, so guardrails and usage recording read real text.
+        before_model_cb, after_model_cb, before_tool_cb = _wire_redaction(
+            agent_details.get("guardrails_config"),
+            agent_name,
+            before_model_cb,
+            after_model_cb,
+            before_tool_cb,
+        )
 
         if before_model_cb:
             agent_kwargs["before_model_callback"] = before_model_cb

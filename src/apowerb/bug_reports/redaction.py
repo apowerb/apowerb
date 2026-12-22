@@ -27,71 +27,20 @@ description, un faux négatif coûte un secret publié.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
+# Les noms sensibles et les formes de jetons vivent dans
+# ``apowerb.helpers.secret_patterns`` : d'autres fonctionnalités ont besoin de
+# la même connaissance, et une forme ajoutée pour l'une doit protéger les
+# autres.
+from apowerb.helpers.secret_patterns import (
+    SENSITIVE_KEYS,
+    TOKEN_SHAPES as _TOKEN_SHAPES,
+    find_assigned_secrets,
+    is_sensitive_key as _is_sensitive,
+)
+
 REDACTED = "<redacted>"
-
-# Noms de paramètres dont la VALEUR ne doit jamais être conservée, qu'ils
-# apparaissent dans une query string, un en-tête ou un corps JSON. Liste
-# explicite : un préfixe (`grep ^SECRET_`) donne l'illusion de la
-# couverture sans l'avoir.
-SENSITIVE_KEYS = frozenset(
-    {
-        "access_token",
-        "api_key",
-        "apikey",
-        "auth",
-        "authorization",
-        "client_secret",
-        "code",
-        "credential",
-        "id_token",
-        "key",
-        "passwd",
-        "password",
-        "pwd",
-        "refresh_token",
-        "secret",
-        "session",
-        "signature",
-        "token",
-        "x-api-key",
-    }
-)
-
-# Formes de jetons reconnaissables hors de tout contexte clé/valeur : ce
-# qui traîne dans un message d'erreur brut ou une trace collée.
-_TOKEN_SHAPES = (
-    # JWT — trois segments base64url séparés par des points.
-    re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b"),
-    # Jetons GitHub (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_).
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
-    # Clés OpenAI / Anthropic et cousines.
-    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),
-    re.compile(r"\bsk-ant-[A-Za-z0-9_-]{16,}\b"),
-    # AWS access key id.
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    # « Bearer <quelque chose de long> », y compris quand le jeton lui-même
-    # n'a aucune forme reconnaissable.
-    re.compile(r"\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}", re.IGNORECASE),
-)
-
-# `clé=valeur` et `"clé": "valeur"` dans du texte libre. Le nom est
-# capturé pour être conservé ; seule la valeur part.
-_ASSIGNMENT = re.compile(
-    r"""(?P<key>[A-Za-z_][A-Za-z0-9_-]*)     # nom
-        (?P<sep>\s*[=:]\s*)                  # = ou :
-        (?P<quote>["']?)                     # guillemet éventuel
-        (?P<value>[^\s"'&,;}]{1,4096})       # valeur
-        (?P=quote)""",
-    re.VERBOSE,
-)
-
-
-def _is_sensitive(name: str) -> bool:
-    return name.strip().lower().lstrip("-") in SENSITIVE_KEYS
 
 
 def redact_text(value: str | None, *, max_length: int = 4000) -> str | None:
@@ -108,13 +57,12 @@ def redact_text(value: str | None, *, max_length: int = 4000) -> str | None:
     for pattern in _TOKEN_SHAPES:
         value = pattern.sub(REDACTED, value)
 
-    def _mask_assignment(match: re.Match[str]) -> str:
-        if not _is_sensitive(match.group("key")):
-            return match.group(0)
-        quote = match.group("quote")
-        return f"{match.group('key')}{match.group('sep')}{quote}{REDACTED}{quote}"
-
-    value = _ASSIGNMENT.sub(_mask_assignment, value)
+    pieces: list[str] = []
+    previous = 0
+    for start, end in find_assigned_secrets(value, _is_sensitive):
+        pieces += [value[previous:start], REDACTED]
+        previous = end
+    value = "".join(pieces) + value[previous:]
 
     if len(value) > max_length:
         value = value[:max_length] + f"… [tronqué à {max_length} caractères]"
