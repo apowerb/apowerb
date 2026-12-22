@@ -45,9 +45,9 @@ from logging import getLogger
 from typing import Any, Callable, Iterable, Iterator, Optional
 
 from apowerb.helpers.secret_patterns import (
-    ASSIGNMENT,
     SENSITIVE_KEYS,
     TOKEN_SHAPES,
+    find_assigned_secrets,
     normalize_key,
 )
 
@@ -265,11 +265,8 @@ def _matches(text: str, kind: str, *patterns: re.Pattern[str]) -> Iterator[_Span
 
 def _find_secrets(text: str) -> Iterator[_Span]:
     yield from _matches(text, "secret", *TOKEN_SHAPES)
-    for match in ASSIGNMENT.finditer(text):
-        if _is_secret_key(match.group("key")):
-            yield _Span(
-                match.start("value"), match.end("value"), "secret", match.group("value")
-            )
+    for start, end in find_assigned_secrets(text, _is_secret_key):
+        yield _Span(start, end, "secret", text[start:end])
 
 
 def _find_checked(

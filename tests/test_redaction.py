@@ -105,6 +105,29 @@ def test_a_password_given_as_a_command_line_option_is_hidden():
     assert "--password=[SECRET_" in redacted
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ERROR: password=hunter2xyz",
+        "url=https://h/?token=hunter2xyz",
+        "--env=DB_PASSWORD=hunter2xyz",
+    ],
+    ids=["log-level", "url", "nested-option"],
+)
+def test_a_secret_is_found_wherever_its_name_stands(text):
+    redactor = _redactor()
+    redacted = redactor.redact_text(text)
+    assert "hunter2xyz" not in redacted
+    assert redactor.redact_text(redacted) == redacted
+    assert restore_text(redacted, redactor.mapping) == text
+
+
+def test_a_secret_holding_an_equals_sign_is_hidden_whole():
+    redactor = _redactor()
+    redactor.redact_text("password=ab=cd")
+    assert list(redactor.mapping.values()) == ["ab=cd"]
+
+
 def test_business_codes_are_not_mistaken_for_secrets():
     data = {"code": "FR", "key": "name", "session": "s-42", "signature": "Best, Marie"}
     assert _redactor().redact_value(data) == data
@@ -439,6 +462,9 @@ _MEGABYTE_INPUTS = {
     "long-key-names": ("password" * 10 + " ") * 10_000,
     "dashed-names": "a-" * 500_000,
     "names-and-digits": "a1" * 500_000,
+    "assignments": "a:" * 500_000,
+    "secret-names": "password:" * 110_000,
+    "names-then-spaces": ("a-" * 32 + " " * 4000) * 250,
 }
 
 

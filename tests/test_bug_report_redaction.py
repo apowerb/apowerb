@@ -81,6 +81,19 @@ def test_a_name_after_a_dash_or_a_digit_still_loses_its_value(text):
     assert "xxxxxx" not in redact_text(text)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ERROR: password=xxxxxx",
+        "Config:\npassword=xxxxxx",
+        "url=https://h/?token=xxxxxx",
+        "--from-literal=password=xxxxxx",
+    ],
+)
+def test_a_harmless_name_in_front_does_not_hide_a_secret(text):
+    assert "xxxxxx" not in redact_text(text)
+
+
 def test_url_le_chemin_reste_la_valeur_sensible_part():
     """Le chemin dit OÙ le bug s'est produit : c'est la première chose à lire."""
     out = redact_url("https://app.io/oauth/callback?code=xxxxxx&state=xyz&page=2")

@@ -21,6 +21,7 @@ false negative costs a published secret.
 from __future__ import annotations
 
 import re
+from typing import Callable, Iterator
 
 # Names whose VALUE must never be kept, in a query string, a header, a JSON
 # body or ``name=value`` in free text.
@@ -65,21 +66,44 @@ TOKEN_SHAPES = (
     re.compile(r"\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}", re.IGNORECASE),
 )
 
-# ``key=value`` and ``"key": "value"`` in free text. The name is captured so it
-# can be kept; only the value goes.
+# The name and separator of ``name=value`` and ``name: value``.
 #
 # The 64-character cap keeps the scan linear in a long identifier; the
 # lookbehind saves up to 64 rescans per character. A name may start after
 # ``-`` or a digit: ``--password=...`` on a command line is a password.
-ASSIGNMENT = re.compile(
+_NAME = re.compile(
     r"""(?<![A-Za-z_])
-        (?P<key>[A-Za-z_][A-Za-z0-9_-]{0,63}) # name
-        (?P<sep>\s*[=:]\s*)                  # = or :
-        (?P<quote>["']?)                     # optional quote
-        (?P<value>[^\s"'&,;}]{1,4096})       # value
+        (?P<name>[A-Za-z_][A-Za-z0-9_-]{0,63})
+        \s*[=:]\s*""",
+    re.VERBOSE,
+)
+
+_VALUE = re.compile(
+    r"""(?P<quote>["']?)                     # optional quote
+        (?P<value>[^\s"'&,;}]{1,4096})
         (?P=quote)""",
     re.VERBOSE,
 )
+
+
+def find_assigned_secrets(
+    text: str, is_secret_name: Callable[[str], bool]
+) -> Iterator[tuple[int, int]]:
+    """Where the values held under a secret name start and end, in order.
+
+    A value is read only once its name is known to be secret: in
+    ``ERROR: password=...``, ``ERROR`` must not take ``password=...`` as its
+    value and hide it.
+    """
+    end = 0
+    for name in _NAME.finditer(text):
+        # ``password=ab=cd``: ``ab`` is part of the value, not a name.
+        if name.start() < end or not is_secret_name(name.group("name")):
+            continue
+        value = _VALUE.match(text, name.end())
+        if value is not None:
+            end = value.end("value")
+            yield value.span("value")
 
 
 def normalize_key(name: str) -> str:
@@ -93,9 +117,9 @@ def is_sensitive_key(name: str) -> bool:
 
 
 __all__ = [
-    "ASSIGNMENT",
     "SENSITIVE_KEYS",
     "TOKEN_SHAPES",
+    "find_assigned_secrets",
     "is_sensitive_key",
     "normalize_key",
 ]

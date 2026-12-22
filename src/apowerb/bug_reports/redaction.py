@@ -27,7 +27,6 @@ description, un faux négatif coûte un secret publié.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 # Les noms sensibles et les formes de jetons vivent dans
@@ -35,9 +34,9 @@ from typing import Any
 # la même connaissance, et une forme ajoutée pour l'une doit protéger les
 # autres.
 from apowerb.helpers.secret_patterns import (
-    ASSIGNMENT as _ASSIGNMENT,
     SENSITIVE_KEYS,
     TOKEN_SHAPES as _TOKEN_SHAPES,
+    find_assigned_secrets,
     is_sensitive_key as _is_sensitive,
 )
 
@@ -58,13 +57,12 @@ def redact_text(value: str | None, *, max_length: int = 4000) -> str | None:
     for pattern in _TOKEN_SHAPES:
         value = pattern.sub(REDACTED, value)
 
-    def _mask_assignment(match: re.Match[str]) -> str:
-        if not _is_sensitive(match.group("key")):
-            return match.group(0)
-        quote = match.group("quote")
-        return f"{match.group('key')}{match.group('sep')}{quote}{REDACTED}{quote}"
-
-    value = _ASSIGNMENT.sub(_mask_assignment, value)
+    pieces: list[str] = []
+    previous = 0
+    for start, end in find_assigned_secrets(value, _is_sensitive):
+        pieces += [value[previous:start], REDACTED]
+        previous = end
+    value = "".join(pieces) + value[previous:]
 
     if len(value) > max_length:
         value = value[:max_length] + f"… [tronqué à {max_length} caractères]"
