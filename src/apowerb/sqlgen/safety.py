@@ -149,6 +149,18 @@ def _views(sql: str) -> tuple[str, str] | None:
     return "".join(keywords).upper().strip(), "".join(functions).upper()
 
 
+def is_single_statement(sql: str) -> bool:
+    """True if ``sql`` holds one statement; trailing semicolons are fine.
+
+    A semicolon in a literal, a quoted identifier or a comment does not count.
+    False when there is a semicolon and the quoting cannot be read safely.
+    """
+    if ";" not in sql.rstrip("; \t\r\n"):
+        return True
+    views = _views(sql)
+    return views is not None and ";" not in views[0].rstrip("; \t\r\n")
+
+
 def validate_sql_safety(sql_query: str) -> Tuple[bool, Optional[str]]:
     """Return (is_safe, error). Allows a single SELECT statement only."""
     views = _views(sql_query)

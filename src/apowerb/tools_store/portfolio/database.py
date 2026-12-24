@@ -4,6 +4,7 @@ from decimal import Decimal
 from datetime import datetime, date
 from logging import getLogger
 
+from apowerb.sqlgen.safety import is_single_statement
 from apowerb.tools_store.tool_env import config_env
 
 logger = getLogger(__name__)
@@ -246,10 +247,12 @@ def _validate_sql_against_whitelist(
 ) -> dict | None:
     """Return None if the query is allowed, or an error dict to short-circuit.
 
-    Two-stage check:
+    Three-stage check:
       1. The first SQL token must be in ``allowed_ops``.
       2. ``_NEVER_ALLOWED_OPS`` keywords are forbidden anywhere in the
          statement (defends against ``WITH x AS (DROP ...)`` and similar).
+      3. There must be a single statement: stage 1 only sees the first one, so
+         ``SELECT 1; UPDATE ...; COMMIT`` would otherwise write.
     """
     sql_upper = sql.strip().upper()
     if not sql_upper:
@@ -278,6 +281,18 @@ def _validate_sql_against_whitelist(
                     "are never allowed, regardless of configuration."
                 ),
             }
+
+    if not is_single_statement(sql):
+        return {
+            "success": False,
+            "sql": sql,
+            "error": (
+                "Only one SQL statement is allowed per call: send them separately. "
+                "If this is a single statement, remove the semicolons inside text "
+                "or comments, or avoid backticks, backslashes, '#', '$$' and "
+                "nested comments."
+            ),
+        }
     return None
 
 
