@@ -95,12 +95,12 @@ def _views(sql: str) -> tuple[str, str] | None:
             keywords.append(" ")
             functions.append(" ")
         elif ch == "/" and sql.startswith("/*", i):
-            end = sql.find("*/", i + 2)
+            close = sql.find("*/", i + 2)
             # Postgres and SQL Server nest comments, MySQL does not: they would
             # not agree on where one holding another "/*" ends.
-            if end == -1 or "/*" in sql[i + 2 : end + 1]:
+            if close == -1 or "/*" in sql[i + 2 : close + 1]:
                 return None
-            i = end + 2
+            i = close + 2
             keywords.append(" ")
             functions.append(" ")
         elif ch == "[":

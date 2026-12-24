@@ -265,7 +265,11 @@ def test_write_word_as_text_or_in_a_name_passes(sql):
         ("DELETE FROM t SELECT * INTO copy FROM t", {"SELECT", "DELETE"}, "INTO"),
         ("INSERT INTO t VALUES (1) SELECT * INTO copy FROM t", {"INSERT"}, "INTO"),
         ("INSERT t SELECT a INTO copy FROM t", {"INSERT"}, "INTO"),
-        ("INSERT INTO t VALUES (1) ON CONFLICT DO UPDATE SET a = 1", {"INSERT"}, "UPDATE"),
+        (
+            "INSERT INTO t VALUES (1) ON CONFLICT DO UPDATE SET a = 1",
+            {"INSERT"},
+            "UPDATE",
+        ),
         (
             "INSERT INTO t VALUES (1) ON CONFLICT DO UPDATE SET a = 1",
             {"INSERT", "UPDATE"},
