@@ -202,6 +202,94 @@ def test_single_statement_passes(sql):
     assert _validate_sql_against_whitelist(sql, frozenset({"SELECT"})) is None
 
 
+@pytest.mark.parametrize(
+    "sql,word",
+    [
+        # SQL Server needs no semicolon between two statements.
+        ("SELECT 1 UPDATE orders SET total = 0 COMMIT", "UPDATE"),
+        ("SELECT 1 delete FROM orders", "DELETE"),
+        ("SELECT 1\nINSERT orders VALUES (1)", "INSERT"),
+        ("SELECT 1 MERGE orders USING t ON 1 = 1", "MERGE"),
+        # ... nor a space after a number.
+        ("SELECT 1UPDATE orders SET total = 0", "UPDATE"),
+        ("SELECT 1eUPDATE orders SET total = 0", "UPDATE"),
+        ("SELECT 'a'UPDATE[orders] SET total = 0", "UPDATE"),
+        # SELECT ... INTO creates a table, or a file in MySQL.
+        ("SELECT * INTO copy FROM orders", "INTO"),
+        # Databases disagree on where these comments and strings end.
+        ("SELECT 1 --\r'\nUPDATE orders SET total = 0 --'", "UPDATE"),
+        ("SELECT 1 --1 INTO OUTFILE '/tmp/x'", "INTO"),
+        ('SELECT "a\\"" INTO OUTFILE \'/tmp/x\' -- "', "INTO"),
+        ("SELECT `a` FROM t INTO OUTFILE '/tmp/x'", "INTO"),
+        ("SELECT 1 --\u00a0 INTO OUTFILE '/tmp/x'", "INTO"),
+        ("SELECT 1 /*M! INTO OUTFILE '/tmp/x' */", "INTO"),
+        ("SELECT 1 UPDATETEXT orders.note @p 0 0 'x'", "UPDATETEXT"),
+    ],
+)
+def test_write_word_anywhere_in_a_select_is_blocked(sql, word):
+    err = _validate_sql_against_whitelist(sql, frozenset({"SELECT"}))
+    assert err is not None
+    assert word in err["error"]
+    assert "Allowed: SELECT" in err["error"]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM logs WHERE action = 'UPDATE'",
+        "SELECT * FROM logs WHERE note = 'copied into the cart' -- not an insert\n",
+        "SELECT updated_at, is_delete, delete_1 FROM orders",
+        'SELECT "update" FROM orders',
+        "SELECT REPLACE(note, 'a', 'b') FROM orders",
+        "SELECT commit FROM builds",
+        "SELECT * FROM migrations WHERE version = '20240101_users_create'",
+        "SELECT 1 -- total\r\nFROM orders",
+    ],
+)
+def test_write_word_as_text_or_in_a_name_passes(sql):
+    assert _validate_sql_against_whitelist(sql, frozenset({"SELECT"})) is None
+
+
+@pytest.mark.parametrize(
+    "sql,allowed,blocked",
+    [
+        ("INSERT INTO t SELECT * FROM u", {"SELECT", "INSERT"}, None),
+        ("INSERT INTO t VALUES (1) DELETE FROM t", {"INSERT", "UPDATE"}, "DELETE"),
+        ("SELECT * INTO copy FROM t", {"SELECT", "INSERT"}, "INTO"),
+        # A write may still read, even when SELECT itself is not allowed.
+        ("INSERT INTO t SELECT * FROM u", {"INSERT"}, None),
+        ("UPDATE t SET a = (SELECT max(b) FROM u)", {"UPDATE"}, None),
+        # INTO is only for the table an INSERT writes to.
+        ("INSERT IGNORE INTO t VALUES (1)", {"INSERT"}, None),
+        ("UPDATE t SET a = 1 SELECT * INTO copy FROM t", {"SELECT", "UPDATE"}, "INTO"),
+        ("DELETE FROM t SELECT * INTO copy FROM t", {"SELECT", "DELETE"}, "INTO"),
+        ("INSERT INTO t VALUES (1) SELECT * INTO copy FROM t", {"INSERT"}, "INTO"),
+        ("INSERT t SELECT a INTO copy FROM t", {"INSERT"}, "INTO"),
+        ("INSERT INTO t VALUES (1) ON CONFLICT DO UPDATE SET a = 1", {"INSERT"}, "UPDATE"),
+        (
+            "INSERT INTO t VALUES (1) ON CONFLICT DO UPDATE SET a = 1",
+            {"INSERT", "UPDATE"},
+            None,
+        ),
+    ],
+)
+def test_writable_config_blocks_only_the_other_operations(sql, allowed, blocked):
+    err = _validate_sql_against_whitelist(sql, frozenset(allowed))
+    if blocked is None:
+        assert err is None
+    else:
+        assert err is not None
+        assert blocked in err["error"]
+
+
+def test_never_allowed_op_glued_to_a_number_is_blocked():
+    err = _validate_sql_against_whitelist(
+        "SELECT 1DROP TABLE orders", frozenset({"SELECT"})
+    )
+    assert err is not None
+    assert "DROP" in err["error"]
+
+
 def test_unreadable_quoting_error_says_what_to_change():
     """One valid statement can be refused too: the agent must know how to fix it."""
     err = _validate_sql_against_whitelist(

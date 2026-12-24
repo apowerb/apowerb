@@ -6,7 +6,7 @@ run on the query with comments and string literals set aside.
 """
 
 import re
-from typing import Optional, Tuple
+from typing import Iterable, Optional, Tuple
 
 _FORBIDDEN = [
     "DROP",
@@ -52,7 +52,7 @@ _FORBIDDEN_FUNCTIONS = [
     "SETVAL",
 ]
 
-_UNMODELLED_QUOTING = re.compile(r"\$(?:\w|[^\x00-\x7f])*\$|`|/\*!")
+_UNMODELLED_QUOTING = re.compile(r"\$(?:\w|[^\x00-\x7f])*\$|`|/\*M?!")
 
 _LINE_END = re.compile(r"[\r\n]")
 _QUOTING_INSIDE_BRACKETS = re.compile(r"['\"]|--|/\*")
@@ -74,7 +74,8 @@ def _views(sql: str) -> tuple[str, str] | None:
     """
     # Quoting this reader does not model would let it lose track of where a
     # literal ends: Postgres dollar quotes ($$...$$, $tag$...$tag$), MySQL
-    # backticks, and MySQL /*! ... */ comments, whose content MySQL executes.
+    # backticks, and /*! ... */ comments, whose content MySQL executes (/*M! ... */
+    # in MariaDB).
     if _UNMODELLED_QUOTING.search(sql):
         return None
     keywords: list[str] = []
@@ -159,6 +160,34 @@ def is_single_statement(sql: str) -> bool:
         return True
     views = _views(sql)
     return views is not None and ";" not in views[0].rstrip("; \t\r\n")
+
+
+# Read differently by one database or another: "--" is only a comment in
+# MySQL when an ASCII space follows, a bare carriage return does not end one everywhere,
+# and a backslash escapes a quote in MySQL strings.
+_READ_DIFFERENTLY = re.compile(r"--(?![ \t\r\n]|\Z)|\r(?!\n)|\\")
+
+
+def keyword_pattern(keyword: str) -> str:
+    """Regex for ``keyword`` as a word, even glued to a number.
+
+    SQL Server reads ``SELECT 1UPDATE t`` as ``SELECT 1 UPDATE t``.
+    """
+    return rf"\b(?:\d[^\W_]*)?{keyword}\b"
+
+
+def find_keyword(sql: str, keywords: Iterable[str]) -> Optional[str]:
+    """Return the first of ``keywords`` (upper case) used in ``sql``, or None.
+
+    Literals, quoted identifiers and comments are ignored, unless the databases
+    could disagree on where they end: then the whole text is searched.
+    """
+    views = None if _READ_DIFFERENTLY.search(sql) else _views(sql)
+    code = sql.upper() if views is None else views[0]
+    for keyword in keywords:
+        if re.search(keyword_pattern(keyword), code):
+            return keyword
+    return None
 
 
 def validate_sql_safety(sql_query: str) -> Tuple[bool, Optional[str]]:
