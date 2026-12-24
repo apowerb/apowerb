@@ -52,7 +52,7 @@ _FORBIDDEN_FUNCTIONS = [
     "SETVAL",
 ]
 
-_UNMODELLED_QUOTING = re.compile(r"\$\w*\$|`|/\*!")
+_UNMODELLED_QUOTING = re.compile(r"\$(?:\w|[^\x00-\x7f])*\$|`|/\*!")
 
 _LINE_END = re.compile(r"[\r\n]")
 _QUOTING_INSIDE_BRACKETS = re.compile(r"['\"]|--|/\*")
@@ -95,7 +95,9 @@ def _views(sql: str) -> tuple[str, str] | None:
             functions.append(" ")
         elif ch == "/" and sql.startswith("/*", i):
             end = sql.find("*/", i + 2)
-            if end == -1:
+            # Postgres and SQL Server nest comments, MySQL does not: they would
+            # not agree on where one holding another "/*" ends.
+            if end == -1 or "/*" in sql[i + 2 : end + 1]:
                 return None
             i = end + 2
             keywords.append(" ")
