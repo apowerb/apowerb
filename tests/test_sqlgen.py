@@ -178,6 +178,11 @@ class TestSafetyReadOnly:
             # MySQL backticks, and MySQL comments that MySQL executes.
             "SELECT $$'$$, pg_sleep(10), $$'$$",
             "SELECT $a$'$a$, pg_sleep(10), $a$'$a$",
+            "SELECT $€$'$€$, pg_sleep(10) --'",
+            # Postgres and SQL Server nest comments, MySQL does not.
+            "SELECT 1 /* /* */ ' */, pg_sleep(10) --'",
+            "SELECT 1 /* /*/ ' */ */, pg_sleep(10) --'",
+            "SELECT 1 /* /* */ ' */; UPDATE orders SET total = 0; COMMIT --'",
             "SELECT `'`, SLEEP(1), `'`",
             "SELECT /*! SLEEP(5) */ 1",
             # '#' starts a comment in MySQL but is an operator in Postgres.
@@ -211,6 +216,7 @@ class TestSafetyReadOnly:
             "SELECT * FROM orders WHERE note = 'it''s pg_sleep(1)'",
             "SELECT id FROM orders -- copy INTO later\n",
             "/* monthly report */ SELECT id FROM orders",
+            "/* monthly */ SELECT id /* key */ FROM orders",
             "SELECT * FROM orders WHERE ref LIKE '%#%'",
             "SELECT [Order Date], tags[1] FROM orders",
         ],

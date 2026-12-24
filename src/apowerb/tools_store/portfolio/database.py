@@ -1,9 +1,16 @@
 import os
 import re
+from contextlib import nullcontext
 from decimal import Decimal
 from datetime import datetime, date
 from logging import getLogger
 
+from apowerb.sqlgen.readonly import read_only_transaction
+from apowerb.sqlgen.safety import (
+    find_keyword,
+    is_single_statement,
+    keyword_pattern,
+)
 from apowerb.tools_store.tool_env import config_env
 
 logger = getLogger(__name__)
@@ -166,9 +173,32 @@ _NEVER_ALLOWED_OPS: tuple[str, ...] = (
 )
 
 
+# Writes no config can opt into. Refused as SQL only: unlike the list above, these
+# words are allowed inside text values.
+_OTHER_WRITE_WORDS: tuple[str, ...] = ("MERGE", "WRITETEXT", "UPDATETEXT", "INTO")
+
+# The one place INTO is legitimate; elsewhere it creates a table or a file.
+_INSERT_INTO = re.compile(
+    r"\s*INSERT(?:\s+(?:IGNORE|LOW_PRIORITY|HIGH_PRIORITY|DELAYED))*\s+INTO\b",
+    re.IGNORECASE,
+)
+
+
 _SCHEMA_HINT = (
     " Check table and column names with tool_get_database_schema, then fix the query."
 )
+
+
+def _transaction_for(conn, cursor, db_type: str, allowed_ops: frozenset[str]):
+    """Read-only transaction when the config only allows SELECT.
+
+    The text checks cannot see that ``SELECT setval(...)`` or a user-defined
+    function writes; the database refuses it. SQL Server has no such transaction.
+    """
+    if allowed_ops != {"SELECT"} or db_type in ("mssql", "sqlserver"):
+        return nullcontext()
+    # 0: no statement timeout, long reports are legitimate here.
+    return read_only_transaction(conn, cursor, db_type, timeout_s=0)
 
 
 def _execute_and_format(conn, cursor, sql_stripped: str, db_type: str | None) -> dict:
@@ -246,10 +276,14 @@ def _validate_sql_against_whitelist(
 ) -> dict | None:
     """Return None if the query is allowed, or an error dict to short-circuit.
 
-    Two-stage check:
+    Four-stage check:
       1. The first SQL token must be in ``allowed_ops``.
       2. ``_NEVER_ALLOWED_OPS`` keywords are forbidden anywhere in the
          statement (defends against ``WITH x AS (DROP ...)`` and similar).
+      3. There must be a single statement: stage 1 only sees the first one, so
+         ``SELECT 1; UPDATE ...; COMMIT`` would otherwise write.
+      4. No write operation outside ``allowed_ops`` anywhere: SQL Server needs
+         no semicolon, so ``SELECT 1 UPDATE ...`` is two statements there.
     """
     sql_upper = sql.strip().upper()
     if not sql_upper:
@@ -268,7 +302,7 @@ def _validate_sql_against_whitelist(
         }
 
     for never in _NEVER_ALLOWED_OPS:
-        if re.search(rf"\b{never}\b", sql_upper):
+        if re.search(keyword_pattern(never), sql_upper):
             return {
                 "success": False,
                 "sql": sql,
@@ -278,6 +312,37 @@ def _validate_sql_against_whitelist(
                     "are never allowed, regardless of configuration."
                 ),
             }
+
+    if not is_single_statement(sql):
+        return {
+            "success": False,
+            "sql": sql,
+            "error": (
+                "Only one SQL statement is allowed per call: send them separately. "
+                "If this is a single statement, remove the semicolons inside text "
+                "or comments, or avoid backticks, backslashes, '#', '$$' and "
+                "nested comments."
+            ),
+        }
+
+    # Any statement may read, so SELECT is never the problem here.
+    forbidden = sorted(_OPT_IN_OPS - allowed_ops - {"SELECT"})
+    insert_into = _INSERT_INTO.match(sql)
+    rest = sql[insert_into.end() :] if insert_into else sql
+    word = find_keyword(rest, [*forbidden, *_OTHER_WRITE_WORDS])
+    if word is not None:
+        return {
+            "success": False,
+            "sql": sql,
+            "error": (
+                f"Query contains {word}, which is not allowed here. "
+                f"Allowed: {', '.join(sorted(allowed_ops))}. "
+                "If it is a column name, put it in double quotes (PostgreSQL and "
+                "SQL Server only; on MySQL that column cannot be used here). If it "
+                "is in a text value, avoid [ ], backticks, backslashes, '#' and "
+                "'$$' in the query. If it is in a comment, remove the comment."
+            ),
+        }
     return None
 
 
@@ -286,6 +351,7 @@ def tool_run_sql(sql: str) -> dict:
     Executes any read-only (SELECT) SQL query against the database.
     This is the primary tool for answering data questions accurately.
     Use it for: COUNT, GROUP BY, JOINs, filters, ORDER BY, aggregations, subqueries, etc.
+    One statement per call.
 
     For PostgreSQL: DB_SCHEMA env var sets the default search_path.
     For MySQL: DB_NAME is used as the target database.
@@ -321,11 +387,12 @@ def tool_run_sql(sql: str) -> dict:
         try:
             cursor = _get_cursor(conn)
 
-            if db_type == "postgresql":
-                db_schema = config_env("DB_SCHEMA", "public")
-                cursor.execute(f'SET search_path TO "{db_schema}", public')
+            with _transaction_for(conn, cursor, db_type, allowed_ops):
+                if db_type == "postgresql":
+                    db_schema = config_env("DB_SCHEMA", "public")
+                    cursor.execute(f'SET search_path TO "{db_schema}", public')
 
-            return _execute_and_format(conn, cursor, sql_stripped, db_type)
+                return _execute_and_format(conn, cursor, sql_stripped, db_type)
         finally:
             conn.close()
 
@@ -474,6 +541,7 @@ def make_database_tools(
         Executes any read-only (SELECT) SQL query against the database.
         This is the primary tool for answering data questions accurately.
         Use it for: COUNT, GROUP BY, JOINs, filters, ORDER BY, aggregations, subqueries, etc.
+        One statement per call.
 
         For PostgreSQL: DB_SCHEMA env var sets the default search_path.
         For MySQL: DB_NAME is used as the target database.
@@ -517,11 +585,12 @@ def make_database_tools(
             try:
                 cursor = _bound_get_cursor(conn)
 
-                if db_type == "postgresql":
-                    db_schema = bound_db_schema or config_env("DB_SCHEMA", "public")
-                    cursor.execute(f'SET search_path TO "{db_schema}", public')
+                with _transaction_for(conn, cursor, db_type, bound_allowed_ops):
+                    if db_type == "postgresql":
+                        db_schema = bound_db_schema or config_env("DB_SCHEMA", "public")
+                        cursor.execute(f'SET search_path TO "{db_schema}", public')
 
-                return _execute_and_format(conn, cursor, sql_stripped, db_type)
+                    return _execute_and_format(conn, cursor, sql_stripped, db_type)
             finally:
                 conn.close()
 
