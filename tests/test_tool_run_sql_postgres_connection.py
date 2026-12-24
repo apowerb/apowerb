@@ -34,12 +34,15 @@ class _SlottedCursor:
 
 
 class _SlottedConnection:
-    __slots__ = ()
+    __slots__ = ("autocommit",)  # settable on the real one too
 
     def cursor(self, cursor_factory=None):
         return _SlottedCursor()
 
     def commit(self):
+        pass
+
+    def rollback(self):
         pass
 
     def close(self):

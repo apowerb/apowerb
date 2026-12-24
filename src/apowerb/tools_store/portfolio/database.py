@@ -1,9 +1,11 @@
 import os
 import re
+from contextlib import nullcontext
 from decimal import Decimal
 from datetime import datetime, date
 from logging import getLogger
 
+from apowerb.sqlgen.readonly import read_only_transaction
 from apowerb.sqlgen.safety import (
     find_keyword,
     is_single_statement,
@@ -185,6 +187,18 @@ _INSERT_INTO = re.compile(
 _SCHEMA_HINT = (
     " Check table and column names with tool_get_database_schema, then fix the query."
 )
+
+
+def _transaction_for(conn, cursor, db_type: str, allowed_ops: frozenset[str]):
+    """Read-only transaction when the config only allows SELECT.
+
+    The text checks cannot see that ``SELECT setval(...)`` or a user-defined
+    function writes; the database refuses it. SQL Server has no such transaction.
+    """
+    if allowed_ops != {"SELECT"} or db_type in ("mssql", "sqlserver"):
+        return nullcontext()
+    # 0: no statement timeout, long reports are legitimate here.
+    return read_only_transaction(conn, cursor, db_type, timeout_s=0)
 
 
 def _execute_and_format(conn, cursor, sql_stripped: str, db_type: str | None) -> dict:
@@ -373,11 +387,12 @@ def tool_run_sql(sql: str) -> dict:
         try:
             cursor = _get_cursor(conn)
 
-            if db_type == "postgresql":
-                db_schema = config_env("DB_SCHEMA", "public")
-                cursor.execute(f'SET search_path TO "{db_schema}", public')
+            with _transaction_for(conn, cursor, db_type, allowed_ops):
+                if db_type == "postgresql":
+                    db_schema = config_env("DB_SCHEMA", "public")
+                    cursor.execute(f'SET search_path TO "{db_schema}", public')
 
-            return _execute_and_format(conn, cursor, sql_stripped, db_type)
+                return _execute_and_format(conn, cursor, sql_stripped, db_type)
         finally:
             conn.close()
 
@@ -570,11 +585,12 @@ def make_database_tools(
             try:
                 cursor = _bound_get_cursor(conn)
 
-                if db_type == "postgresql":
-                    db_schema = bound_db_schema or config_env("DB_SCHEMA", "public")
-                    cursor.execute(f'SET search_path TO "{db_schema}", public')
+                with _transaction_for(conn, cursor, db_type, bound_allowed_ops):
+                    if db_type == "postgresql":
+                        db_schema = bound_db_schema or config_env("DB_SCHEMA", "public")
+                        cursor.execute(f'SET search_path TO "{db_schema}", public')
 
-                return _execute_and_format(conn, cursor, sql_stripped, db_type)
+                    return _execute_and_format(conn, cursor, sql_stripped, db_type)
             finally:
                 conn.close()
 
