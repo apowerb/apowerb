@@ -32,7 +32,11 @@ class DataHandler:
     def connect(self) -> None:
         """Establish connection to DuckDB engine."""
         if self.connection is None:
-            self.connection = duckdb.connect(database=":memory:", read_only=False)
+            # No temp folder: DuckDB keeps it readable by queries even once external
+            # access is blocked, and other connections may write their data there.
+            self.connection = duckdb.connect(
+                database=":memory:", read_only=False, config={"temp_directory": ""}
+            )
 
     def load_dataset(self, table_name: str = "data") -> None:
         """
@@ -51,27 +55,40 @@ class DataHandler:
         file_extension = self.dataset_location.suffix.lower()
 
         # Convert path to use forward slashes for DuckDB compatibility
-        file_path = str(self.dataset_location).replace("\\", "/")
+        file_path = str(self.dataset_location).replace("\\", "/").replace("'", "''")
+        quoted_name = '"' + table_name.replace('"', '""') + '"'
 
         # Load data based on file type
         if file_extension == ".csv":
             self.connection.execute(
-                f"CREATE TABLE {table_name} AS SELECT * FROM read_csv_auto('{file_path}')"
+                f"CREATE TABLE {quoted_name} AS SELECT * FROM read_csv_auto('{file_path}')"
             )
         elif file_extension == ".parquet":
             self.connection.execute(
-                f"CREATE TABLE {table_name} AS SELECT * FROM read_parquet('{file_path}')"
+                f"CREATE TABLE {quoted_name} AS SELECT * FROM read_parquet('{file_path}')"
             )
         elif file_extension == ".json":
             self.connection.execute(
-                f"CREATE TABLE {table_name} AS SELECT * FROM read_json_auto('{file_path}')"
+                f"CREATE TABLE {quoted_name} AS SELECT * FROM read_json_auto('{file_path}')"
             )
         elif file_extension == ".arrow":
             self.connection.execute(
-                f"CREATE TABLE {table_name} AS SELECT * FROM '{file_path}'"
+                f"CREATE TABLE {quoted_name} AS SELECT * FROM '{file_path}'"
             )
         else:
             raise ValueError(f"Unsupported file format: {file_extension}")
+
+    def block_external_access(self) -> None:
+        """
+        Leave only the loaded tables readable: no file, no network, no extension.
+
+        The configuration is locked, so a later query cannot undo it.
+        """
+        if self.connection is None:
+            raise RuntimeError("Not connected. Call connect() or load_dataset() first.")
+
+        self.connection.execute("SET enable_external_access = false")
+        self.connection.execute("SET lock_configuration = true")
 
     def query(self, sql: str) -> pd.DataFrame:
         """
@@ -184,9 +201,20 @@ class DataHandler:
         self.close()
 
 
+def _check_single_read(sql: str) -> None:
+    """Raise ValueError unless ``sql`` is one statement that only reads."""
+    statements = duckdb.extract_statements(sql)
+    if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+        raise ValueError(
+            "only one SELECT query is allowed per call. For PIVOT, list the values: "
+            "PIVOT t ON col IN ('a', 'b') USING sum(x)"
+        )
+
+
 def tool_load_and_query_data(table_name: str, sql_query: str) -> dict:
     """
     Utility function to load a dataset and execute a SQL query.
+    One SELECT query per call, on this dataset only: no other file can be opened.
 
     Args:
         table_name: Name of the table to load and query
@@ -218,6 +246,8 @@ def tool_load_and_query_data(table_name: str, sql_query: str) -> dict:
 
         with DataHandler(raw_data_file) as handler:
             handler.load_dataset(table_name=table_name)
+            handler.block_external_access()
+            _check_single_read(sql_query)
             df = handler.query(sql_query)
 
             # Convert DataFrame to serializable format
