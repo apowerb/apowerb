@@ -335,6 +335,28 @@ def tool_run_sql(sql: str) -> dict:
         return {"success": False, "sql": sql, "error": f"Unexpected error: {str(e)}.{_SCHEMA_HINT}"}
 
 
+# A name, optionally qualified: orders, sales.orders, mydb.dbo.orders.
+_TABLE_NAME = re.compile(r"[\w$]+(?:\.[\w$]+){0,2}")
+
+
+def _check_table_name(table_name: str) -> dict | None:
+    """Return None for a plain table name, or an error dict to short-circuit.
+
+    The name is put in the query as is, so ``orders; UPDATE ...; COMMIT; --``
+    would write to the database whatever ``DB_ALLOWED_OPS`` says.
+    """
+    if isinstance(table_name, str) and _TABLE_NAME.fullmatch(table_name):
+        return None
+    return {
+        "success": False,
+        "error": (
+            "Invalid table name: expected a plain name such as orders or "
+            "sales.orders. For a name that needs quotes, or for a query, use "
+            "tool_run_sql."
+        ),
+    }
+
+
 def tool_db(table_name: str, limit: int = 10):
     """
     Connects to the configured database and retrieves a sample of rows from a target table.
@@ -351,6 +373,10 @@ def tool_db(table_name: str, limit: int = 10):
     Returns:
         dict: Success status with data or error message
     """
+    invalid_name = _check_table_name(table_name)
+    if invalid_name is not None:
+        return invalid_name
+
     try:
         conn = _get_connection()
         cursor = _get_cursor(conn)
@@ -546,6 +572,10 @@ def make_database_tools(
         Returns:
             dict: Success status with data or error message
         """
+        invalid_name = _check_table_name(table_name)
+        if invalid_name is not None:
+            return invalid_name
+
         try:
             conn = _bound_get_connection()
             cursor = _bound_get_cursor(conn)
