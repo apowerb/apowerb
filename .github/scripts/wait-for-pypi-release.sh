@@ -56,7 +56,9 @@ for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
   # --break-system-packages only matters if the target interpreter is
   # PEP 668 externally-managed; harmless here since --dry-run never writes
   # anything regardless.
-  if uv pip install --system --break-system-packages --dry-run ${extra_uv_args[@]+"${extra_uv_args[@]}"} "$requirement"; then
+  # --refresh-package: PyPI's index comes with max-age=600 and uv honours it,
+  # so without it the first "not there yet" answer is replayed for ten minutes.
+  if uv pip install --system --break-system-packages --dry-run --refresh-package "$PACKAGE_NAME" ${extra_uv_args[@]+"${extra_uv_args[@]}"} "$requirement"; then
     echo "${requirement} resolves (attempt ${attempt}/${MAX_ATTEMPTS})."
     exit 0
   fi
