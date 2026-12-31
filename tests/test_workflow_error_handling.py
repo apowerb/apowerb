@@ -610,7 +610,8 @@ def test_a_timeout_raised_inside_the_node_is_not_its_time_limit():
 
 
 def test_subworkflow_timeout_stops_the_inner_run():
-    slow = _Slow()
+    # Longer than the 1 s limit, short enough to wait out below.
+    slow = _Slow(seconds=2)
     inner = {
         "version": 1,
         "nodes": [

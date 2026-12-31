@@ -40,6 +40,8 @@ from __future__ import annotations
 import os
 import subprocess
 import textwrap
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -257,11 +259,13 @@ def test_fails_explicitly_after_bounded_attempts(fake_uv) -> None:
 
 
 def test_never_sleeps_past_the_last_attempt(fake_uv) -> None:
-    import time
-
     bin_dir, _counter_file = fake_uv
+    # Records each pause instead of taking it.
+    sleeps = bin_dir / "sleeps.log"
+    fake_sleep = bin_dir / "sleep"
+    fake_sleep.write_text(f'#!/usr/bin/env bash\necho "$@" >> "{sleeps}"\n')
+    fake_sleep.chmod(0o755)
 
-    started = time.monotonic()
     result = _run_script(
         {
             "PACKAGE_NAME": "fakepkg",
@@ -272,9 +276,56 @@ def test_never_sleeps_past_the_last_attempt(fake_uv) -> None:
         },
         path_prefix=str(bin_dir),
     )
-    elapsed = time.monotonic() - started
 
     assert result.returncode != 0
-    # One sleep between attempt 1 and 2 (~5s) is expected; a second sleep
-    # after the final failed attempt would push this past 10s.
-    assert elapsed < 10, f"elapsed={elapsed:.1f}s suggests an extra sleep after the last attempt"
+    # One pause between attempt 1 and 2, none after the final failed attempt.
+    assert sleeps.read_text().split() == ["5"]
+
+
+def test_sees_a_release_published_after_the_first_attempt(fake_wheel_dir: Path, tmp_path: Path) -> None:
+    """PyPI serves its index with `Cache-Control: max-age=600` and uv honours
+    it: without a refresh, the "not there yet" answer of the first attempt was
+    replayed from uv's cache for ten minutes (attempt 61/90 on 0.2.100 and
+    0.2.101, while the upload had finished after 40 s). Real uv, local index."""
+    wheel = next(fake_wheel_dir.glob("*.whl"))
+    index_hits: list[str] = []
+
+    class Index(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path.endswith(".whl"):
+                body, kind = wheel.read_bytes(), "application/octet-stream"
+            else:
+                index_hits.append(self.path)
+                link = f'<a href="/{wheel.name}">{wheel.name}</a>' if len(index_hits) > 1 else ""
+                body, kind = f"<!DOCTYPE html><html><body>{link}</body></html>".encode(), "text/html"
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "max-age=600")
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(body)
+
+        do_HEAD = do_GET  # uv probes the wheel before downloading it
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Index)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        result = _run_script(
+            {
+                "PACKAGE_NAME": "fakepkg",
+                "PACKAGE_VERSION": "1.2.3",
+                "MAX_ATTEMPTS": "3",
+                "UV_CACHE_DIR": str(tmp_path / "uv-cache"),
+                "EXTRA_UV_ARGS": f"--index-url http://127.0.0.1:{server.server_port}/simple",
+            }
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "attempt 2/3" in result.stdout

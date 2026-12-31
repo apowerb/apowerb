@@ -28,7 +28,9 @@ import apowerb.core.agent_helpers as agent_helpers
 from apowerb.core import agent_runtime_sync
 from tests.test_agent_cache_across_workers import APP_NAME, cluster, synced  # noqa: F401
 
-TOOL_SECONDS = 3
+# The slow tool runs until the test releases it (``_release``); this is only the
+# cap that stops a forgotten one.
+TOOL_SECONDS = 30
 
 
 class _ScriptedLlm(BaseLlm):
@@ -65,7 +67,11 @@ def _mcp_server(tmp_path: Path) -> tuple[Path, Path]:
                 journal = pathlib.Path({str(marker)!r})
                 with journal.open("a") as f:
                     f.write("start\\n")
-                await asyncio.sleep(seconds)
+                release = journal.with_name("tool_release")
+                for _ in range(int(seconds / 0.02)):
+                    if release.exists():
+                        break
+                    await asyncio.sleep(0.02)
                 with journal.open("a") as f:
                     f.write("end\\n")
                 return "done"
@@ -93,13 +99,22 @@ def _mcp_agent_builder(script: Path):
 def _python_agent_builder(marker: Path):
     async def slow(seconds: float) -> str:
         marker.write_text("started")
-        await asyncio.sleep(seconds)
+        release = marker.with_name("tool_release")
+        for _ in range(int(seconds / 0.02)):
+            if release.exists():
+                break
+            await asyncio.sleep(0.02)
         return "done"
 
     def to_agent(agent_name: str) -> LlmAgent:
         return LlmAgent(name=agent_name, model=_ScriptedLlm(), tools=[slow])
 
     return to_agent
+
+
+def _release(marker: Path) -> None:
+    """Let the running tool return."""
+    marker.with_name("tool_release").touch()
 
 
 async def _run(runner) -> dict:
@@ -136,7 +151,9 @@ async def _run_with_edit_midway(synced, marker: Path, edit: bool) -> dict:  # no
         synced.db.write("gemini-2.5-pro", version=2)
         fresh = await synced.a.get_runner_async(APP_NAME)
         assert fresh is not runner, "the stale runner was not replaced"
+        await asyncio.sleep(0.5)  # a wrong close gets to happen while the tool runs
 
+    _release(marker)
     outcome = await asyncio.wait_for(run, timeout=60)
     if not edit:
         await runner.close()
@@ -260,6 +277,7 @@ async def test_a_replaced_mcp_runner_is_closed_once_its_run_ends(
     await asyncio.sleep(0.5)
     assert closed == [], "closed while its run was still using it"
 
+    _release(marker)
     outcome = await asyncio.wait_for(run, timeout=60)
     assert outcome["error"] is None
     assert marker.read_text().split() == ["start", "end"]
@@ -276,6 +294,7 @@ async def test_a_replaced_runner_is_closed_when_its_run_fails(
     await _replace(synced, runner)
     assert closed == []
 
+    _release(marker)
     outcome = await asyncio.wait_for(run, timeout=60)
     assert "model failed after the tool" in outcome["error"]
     assert closed == [runner]
@@ -312,6 +331,7 @@ async def test_a_deleted_agent_answers_404_but_lets_its_mcp_run_finish(
     await asyncio.sleep(0.5)
     assert closed == [], "closed while its run was still using it"
 
+    _release(marker)
     outcome = await asyncio.wait_for(run, timeout=60)
     assert outcome["error"] is None
     assert marker.read_text().split() == ["start", "end"]
