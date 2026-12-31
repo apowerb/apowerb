@@ -19,7 +19,11 @@ from apowerb.core.agent_helpers.default_llm import (
     unmask_model_api_key,
 )
 from apowerb.core.superagents import compute_template_hash
-from apowerb.helpers.encryptor import encrypt_value_in_dict, decrypt_value_in_dict
+from apowerb.helpers.encryptor import (
+    decrypt_headers,
+    decrypt_value_in_dict,
+    encrypt_value_in_dict,
+)
 
 logger = getLogger(__name__)
 
@@ -365,6 +369,8 @@ def fetch_agents(user_id: str | None = None) -> list[Dict]:
                             srv["params"],
                             values_to_decrypt=srv["params"].keys(),
                         )
+                    if srv.get("headers"):
+                        srv["headers"] = decrypt_headers(srv["headers"])
                     if srv.get("env"):
                         srv["env"] = decrypt_value_in_dict(
                             srv["env"],
@@ -446,6 +452,8 @@ def get_agent(agent_id: int, user_id: str, reveal_secrets: bool = False) -> dict
                             srv["params"],
                             values_to_decrypt=srv["params"].keys(),
                         )
+                    if srv.get("headers"):
+                        srv["headers"] = decrypt_headers(srv["headers"])
                     if srv.get("env"):
                         srv["env"] = decrypt_value_in_dict(
                             srv["env"],

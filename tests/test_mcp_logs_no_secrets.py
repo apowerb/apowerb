@@ -31,6 +31,7 @@ def _no_network(monkeypatch):
     monkeypatch.setattr(
         mcp_loader, "decrypt_value_in_dict", lambda d, values_to_decrypt=None: dict(d)
     )
+    monkeypatch.setattr(mcp_loader, "decrypt_headers", lambda headers: headers)
 
 
 @pytest.mark.parametrize("transport", ["sse", "http"])

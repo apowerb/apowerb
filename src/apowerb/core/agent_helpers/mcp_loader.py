@@ -10,7 +10,7 @@ import os
 
 from apowerb.configs.th2logger import setup_logging
 from apowerb.helpers.ownership import email_is_admin
-from apowerb.helpers.encryptor import decrypt_value_in_dict
+from apowerb.helpers.encryptor import decrypt_headers, decrypt_value_in_dict
 
 
 logger = setup_logging(__name__)
@@ -323,7 +323,7 @@ def load_mcp_servers(
                 elif transport == "sse":
                     # SSE transport: Server-Sent Events (legacy MCP protocol)
                     mcp_url = mcp_cfg.get("url", "").strip()
-                    mcp_headers = mcp_cfg.get("headers", {})
+                    mcp_headers = decrypt_headers(mcp_cfg.get("headers"))
                     mcp_params = mcp_cfg.get("params", {})
                     if not mcp_url:
                         logger.warning(
@@ -352,7 +352,7 @@ def load_mcp_servers(
                 else:
                     # HTTP transport (default)
                     mcp_url = mcp_cfg.get("url", "").strip()
-                    mcp_headers = mcp_cfg.get("headers", {})
+                    mcp_headers = decrypt_headers(mcp_cfg.get("headers"))
                     mcp_params = mcp_cfg.get("params", {})
                     if not mcp_url:
                         logger.warning(
