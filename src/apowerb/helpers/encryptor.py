@@ -65,6 +65,14 @@ def decrypt_value_in_dict(input_dict: dict, values_to_decrypt: list) -> dict:
     return input_dict
 
 
+def encrypt_headers(headers: dict | None) -> dict:
+    return {name: encrypt_value(value) for name, value in (headers or {}).items()}
+
+
+def decrypt_headers(headers: dict | None) -> dict:
+    return {name: decrypt_value(value) for name, value in (headers or {}).items()}
+
+
 def dict_to_envvar(env_dict: dict) -> None:
     if len(env_dict.items()) == 0:
         return None

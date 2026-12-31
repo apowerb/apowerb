@@ -19,7 +19,12 @@ from apowerb.core.agent_helpers.default_llm import (
     unmask_model_api_key,
 )
 from apowerb.core.superagents import compute_template_hash
-from apowerb.helpers.encryptor import encrypt_value_in_dict, decrypt_value_in_dict
+from apowerb.helpers.encryptor import (
+    decrypt_headers,
+    decrypt_value_in_dict,
+    encrypt_headers,
+    encrypt_value_in_dict,
+)
 
 logger = getLogger(__name__)
 
@@ -59,7 +64,7 @@ def _parse_string_list(raw) -> list:
 
 
 def _encrypt_mcp_servers(mcp_servers) -> str | None:
-    """Encrypt params in each MCP server config and return JSON string for DB storage."""
+    """Encrypt the secrets of each MCP server config and return JSON string for DB storage."""
     if not mcp_servers:
         return None
     encrypted = []
@@ -71,6 +76,8 @@ def _encrypt_mcp_servers(mcp_servers) -> str | None:
                 srv_dict["params"],
                 values_to_encrypt=srv_dict["params"].keys(),
             )
+        if srv_dict.get("headers"):
+            srv_dict["headers"] = encrypt_headers(srv_dict["headers"])
         # Encrypt stdio env vars
         if srv_dict.get("env"):
             srv_dict["env"] = encrypt_value_in_dict(
@@ -365,6 +372,8 @@ def fetch_agents(user_id: str | None = None) -> list[Dict]:
                             srv["params"],
                             values_to_decrypt=srv["params"].keys(),
                         )
+                    if srv.get("headers"):
+                        srv["headers"] = decrypt_headers(srv["headers"])
                     if srv.get("env"):
                         srv["env"] = decrypt_value_in_dict(
                             srv["env"],
@@ -446,6 +455,8 @@ def get_agent(agent_id: int, user_id: str, reveal_secrets: bool = False) -> dict
                             srv["params"],
                             values_to_decrypt=srv["params"].keys(),
                         )
+                    if srv.get("headers"):
+                        srv["headers"] = decrypt_headers(srv["headers"])
                     if srv.get("env"):
                         srv["env"] = decrypt_value_in_dict(
                             srv["env"],
