@@ -148,7 +148,9 @@ async def test_the_lost_session_case_keeps_the_wording_the_frontend_matches():
 
 
 @pytest.mark.asyncio
-async def test_a_rate_limit_status_stays_recognisable_to_the_retry_wrapper():
+async def test_a_rate_limit_status_stays_recognisable_to_the_retry_wrapper(
+    monkeypatch,
+):
     """`_chunk_signals_rate_limit` reads the envelope, so it must survive.
 
     A 429 arriving as an HTTP status rather than inside the stream is rare
@@ -158,6 +160,11 @@ async def test_a_rate_limit_status_stays_recognisable_to_the_retry_wrapper():
     """
     from apowerb.core import adk_runner
 
+    # The wrapper waits 31 s between retries: the wait is not under test.
+    async def _no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(adk_runner.asyncio, "sleep", _no_wait)
     response = _FakeResponse(status=429, body="rate limited, retry later")
     chunks = await _collect(_FakeSession(response))
 
