@@ -259,11 +259,13 @@ def test_fails_explicitly_after_bounded_attempts(fake_uv) -> None:
 
 
 def test_never_sleeps_past_the_last_attempt(fake_uv) -> None:
-    import time
-
     bin_dir, _counter_file = fake_uv
+    # Records each pause instead of taking it.
+    sleeps = bin_dir / "sleeps.log"
+    fake_sleep = bin_dir / "sleep"
+    fake_sleep.write_text(f'#!/usr/bin/env bash\necho "$@" >> "{sleeps}"\n')
+    fake_sleep.chmod(0o755)
 
-    started = time.monotonic()
     result = _run_script(
         {
             "PACKAGE_NAME": "fakepkg",
@@ -274,12 +276,10 @@ def test_never_sleeps_past_the_last_attempt(fake_uv) -> None:
         },
         path_prefix=str(bin_dir),
     )
-    elapsed = time.monotonic() - started
 
     assert result.returncode != 0
-    # One sleep between attempt 1 and 2 (~5s) is expected; a second sleep
-    # after the final failed attempt would push this past 10s.
-    assert elapsed < 10, f"elapsed={elapsed:.1f}s suggests an extra sleep after the last attempt"
+    # One pause between attempt 1 and 2, none after the final failed attempt.
+    assert sleeps.read_text().split() == ["5"]
 
 
 def test_sees_a_release_published_after_the_first_attempt(fake_wheel_dir: Path, tmp_path: Path) -> None:
