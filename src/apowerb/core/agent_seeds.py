@@ -20,7 +20,7 @@ from sqlalchemy import text
 from apowerb.agent_store.agent_manager import AgentStore
 from apowerb.core.agent_main import fetch_agents
 from apowerb.core.adk_agent_builder import create_agent_module
-from apowerb.helpers.encryptor import encrypt_value_in_dict
+from apowerb.helpers.encryptor import encrypt_headers, encrypt_value_in_dict
 from apowerb.storage.s3 import (
     download_file_from_s3,
     list_files_in_s3,
@@ -157,6 +157,8 @@ def export_agents(
             for srv in mcp_servers:
                 if srv.get("params"):
                     srv["params"] = _redact_params(srv["params"])
+                if srv.get("headers"):
+                    srv["headers"] = dict.fromkeys(srv["headers"], REDACTED)
                 if srv.get("env"):
                     srv["env"] = _redact_params(srv["env"])
 
@@ -305,6 +307,10 @@ def _insert_agent_with_id(seed: dict[str, Any], agent_store: AgentStore) -> None
             if s.get("params"):
                 clean = {k: v for k, v in s["params"].items() if v != REDACTED}
                 s["params"] = encrypt_value_in_dict(clean, values_to_encrypt=clean.keys()) if clean else {}
+            if s.get("headers"):
+                s["headers"] = encrypt_headers(
+                    {k: v for k, v in s["headers"].items() if v != REDACTED}
+                )
             if s.get("env"):
                 clean = {k: v for k, v in s["env"].items() if v != REDACTED}
                 s["env"] = encrypt_value_in_dict(clean, values_to_encrypt=clean.keys()) if clean else {}

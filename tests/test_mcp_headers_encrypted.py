@@ -11,7 +11,7 @@ from cryptography.fernet import Fernet
 from sqlalchemy import select
 
 import apowerb.helpers.encryptor as encryptor
-from apowerb.core import agent_main
+from apowerb.core import agent_main, agent_seeds
 from apowerb.core.agent_helpers import mcp_loader
 from apowerb.schema.agent_schema import AgentCreateSchema
 from tests.test_agent_revisions import _sqlite_engine
@@ -134,6 +134,57 @@ def test_headers_survive_a_save_without_change(database):
     [server] = agent_main.get_agent(1, user_id=OWNER)["mcp_servers"]
 
     agent_main.update_agent(1, _agent(server["headers"]), user_id=OWNER)
+
+    [server] = agent_main.get_agent(1, user_id=OWNER)["mcp_servers"]
+    assert server["headers"] == PLAIN
+
+
+@pytest.fixture
+def exported(database, monkeypatch):
+    """The files that an export writes, without S3."""
+    files: dict = {}
+    monkeypatch.setattr(type(database), "create_table", lambda self: None)
+    monkeypatch.setattr(agent_seeds, "AgentStore", lambda: database)
+    monkeypatch.setattr(agent_seeds, "_s3_write_yaml", files.__setitem__)
+    monkeypatch.setattr(agent_seeds, "create_agent_module", lambda **kwargs: None)
+    return files
+
+
+def _seed(headers):
+    return {
+        "agent_id": 1,
+        "agent_name": "reporter",
+        "agent_model": "gemini-2.5-flash",
+        "owner_id": OWNER,
+        "mcp_servers": json.loads(_servers(headers)),
+    }
+
+
+def test_export_hides_every_header(database, exported):
+    """A header can hold a token under any name."""
+    headers = {**PLAIN, "X-Shop": "tok-SECRET-456"}
+    agent_main.register_agent(_agent(headers))
+
+    agent_seeds.export_agents(OWNER)
+
+    [seed] = exported.values()
+    assert "tok-SECRET" not in json.dumps(seed)
+    assert set(seed["mcp_servers"][0]["headers"]) == set(headers)
+
+
+def test_imported_headers_are_saved_encrypted(database, exported):
+    agent_seeds._insert_agent_with_id(_seed(PLAIN), database)
+
+    assert "tok-SECRET-123" not in _column(database)
+    [server] = agent_main.get_agent(1, user_id=OWNER)["mcp_servers"]
+    assert server["headers"] == PLAIN
+
+
+def test_hidden_headers_are_not_imported(database, exported):
+    """Otherwise the agent would send the mask to the server as its token."""
+    headers = {**PLAIN, "X-Shop": agent_seeds.REDACTED}
+
+    agent_seeds._insert_agent_with_id(_seed(headers), database)
 
     [server] = agent_main.get_agent(1, user_id=OWNER)["mcp_servers"]
     assert server["headers"] == PLAIN
