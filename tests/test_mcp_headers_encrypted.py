@@ -8,10 +8,13 @@ from collections import namedtuple
 import google.adk.tools.mcp_tool as adk_mcp
 import pytest
 from cryptography.fernet import Fernet
+from sqlalchemy import select
 
 import apowerb.helpers.encryptor as encryptor
 from apowerb.core import agent_main
 from apowerb.core.agent_helpers import mcp_loader
+from apowerb.schema.agent_schema import AgentCreateSchema
+from tests.test_agent_revisions import _sqlite_engine
 
 OWNER = "u@example.com"
 PLAIN = {"Authorization": "Bearer tok-SECRET-123"}
@@ -75,3 +78,62 @@ def test_running_agent_sends_the_real_headers(monkeypatch, stored_headers, trans
     mcp_loader.load_mcp_servers(_servers(stored_headers, transport), tools)
 
     assert [tool.headers for tool in tools] == [PLAIN]
+
+
+@pytest.fixture
+def database(monkeypatch):
+    """The real store on SQLite, without the module written for each agent."""
+    store = agent_main.agent_store
+    monkeypatch.setattr(store, "engine", _sqlite_engine())
+    store.metadata.create_all(store.engine)
+    monkeypatch.setattr(agent_main, "create_agent_module", lambda **kwargs: None)
+    return store
+
+
+def _agent(headers):
+    agent = AgentCreateSchema(
+        agent_name="reporter",
+        agent_model="gemini-2.5-flash",
+        agent_type="llm",
+        agent_description="Reports on the shop",
+        agent_instruction="Answer from the tools",
+        mcp_servers=json.loads(_servers(headers)),
+    )
+    # The router adds them.
+    return agent.model_copy(
+        update={"owner_id": OWNER, "organization_id": "example.com"}
+    )
+
+
+def _column(store):
+    with store.engine.begin() as connection:
+        return connection.execute(select(store.agent_table.c.mcp_servers)).scalar_one()
+
+
+def test_new_agent_is_saved_with_encrypted_headers(database):
+    agent_main.register_agent(_agent(PLAIN))
+
+    assert "tok-SECRET-123" not in _column(database)
+    [server] = agent_main.get_agent(1, user_id=OWNER)["mcp_servers"]
+    assert server["headers"] == PLAIN
+
+
+def test_changed_headers_are_saved_encrypted(database):
+    agent_main.register_agent(_agent({}))
+
+    agent_main.update_agent(1, _agent(PLAIN), user_id=OWNER)
+
+    assert "tok-SECRET-123" not in _column(database)
+    [server] = agent_main.get_agent(1, user_id=OWNER)["mcp_servers"]
+    assert server["headers"] == PLAIN
+
+
+def test_headers_survive_a_save_without_change(database):
+    """The page sends back what it was given: it must not be encrypted twice."""
+    agent_main.register_agent(_agent(PLAIN))
+    [server] = agent_main.get_agent(1, user_id=OWNER)["mcp_servers"]
+
+    agent_main.update_agent(1, _agent(server["headers"]), user_id=OWNER)
+
+    [server] = agent_main.get_agent(1, user_id=OWNER)["mcp_servers"]
+    assert server["headers"] == PLAIN

@@ -22,6 +22,7 @@ from apowerb.core.superagents import compute_template_hash
 from apowerb.helpers.encryptor import (
     decrypt_headers,
     decrypt_value_in_dict,
+    encrypt_headers,
     encrypt_value_in_dict,
 )
 
@@ -63,7 +64,7 @@ def _parse_string_list(raw) -> list:
 
 
 def _encrypt_mcp_servers(mcp_servers) -> str | None:
-    """Encrypt params in each MCP server config and return JSON string for DB storage."""
+    """Encrypt the secrets of each MCP server config and return JSON string for DB storage."""
     if not mcp_servers:
         return None
     encrypted = []
@@ -75,6 +76,8 @@ def _encrypt_mcp_servers(mcp_servers) -> str | None:
                 srv_dict["params"],
                 values_to_encrypt=srv_dict["params"].keys(),
             )
+        if srv_dict.get("headers"):
+            srv_dict["headers"] = encrypt_headers(srv_dict["headers"])
         # Encrypt stdio env vars
         if srv_dict.get("env"):
             srv_dict["env"] = encrypt_value_in_dict(
